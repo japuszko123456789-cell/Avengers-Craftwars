@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "equipment",
+ "pattern": [
+  " GL",
+  " N ",
+  "LG "
+ ],
+ "key": {
+  "N": {
+   "item": "minecraft:nether_star"
+  },
+  "G": {
+   "item": "minecraft:gold_block"
+  },
+  "L": {
+   "item": "minecraft:lightning_rod"
+  }
+ },
+ "result": {
+  "item": "thormod:thunderbolt"
+ }
+}

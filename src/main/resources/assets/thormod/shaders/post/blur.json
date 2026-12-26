@@ -4,7 +4,7 @@
  ],
  "passes": [
   {
-   "name": "blur",
+   "name": "thormod_blur",
    "intarget": "minecraft:main",
    "outtarget": "swap",
    "uniforms": [
@@ -18,13 +18,13 @@
     {
      "name": "Radius",
      "values": [
-      9.0
+      4.0
      ]
     }
    ]
   },
   {
-   "name": "blur",
+   "name": "thormod_blur",
    "intarget": "swap",
    "outtarget": "minecraft:main",
    "uniforms": [
@@ -38,7 +38,7 @@
     {
      "name": "Radius",
      "values": [
-      9.0
+      4.0
      ]
     }
    ]

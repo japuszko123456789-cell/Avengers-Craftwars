@@ -80,6 +80,44 @@ public final class LightningEffects {
         });
     }
 
+    /** Gungnir's beam: a straight golden ray from the caster to the point of impact. */
+    public static void beam(int sourceId, Vec3 end, WeaponType w) {
+        ClientLevel level = Minecraft.getInstance().level;
+        Entity source = level == null ? null : level.getEntity(sourceId);
+        if (source == null) return;
+        Vec3 look = source.getViewVector(1);
+        Vec3 sideways = look.cross(new Vec3(0, 1, 0)).normalize().scale(0.3);
+        Vec3 start = source.getEyePosition().add(look.scale(0.9)).add(sideways).add(0, -0.25, 0);
+        int r = w.color >> 16 & 255, g = w.color >> 8 & 255, b = w.color & 255;
+        add(12, (out, m, eye, age, fade, flicker, pt) -> {
+            float width = 0.16F * fade;
+            Lightning.ribbon(out, m, eye, start, end, width * 2.4F, r, g, b, (int) (80 * fade));
+            Lightning.ribbon(out, m, eye, start, end, width, r, g, b, (int) (190 * fade));
+            Lightning.ribbon(out, m, eye, start, end, width * 0.4F, 255, 250, 225, (int) (255 * fade));
+            for (int i = 0; i < 2; i++) {
+                Lightning.bolt(out, m, eye, start, end, flicker * 61 + i, 0.02F, w.color, fade, 5, false);
+            }
+        });
+        flash(end, 2.0F, w);
+    }
+
+    /** The rainbow bridge: a ring of coloured light falling from the sky. */
+    public static void bifrost(Vec3 at, WeaponType w) {
+        int[] colors = {0xFF3B3B, 0xFF9A2E, 0xFFE94A, 0x4CE06A, 0x39C8FF, 0x4A6BFF, 0xB05CFF};
+        add(34, (out, m, eye, age, fade, flicker, pt) -> {
+            float open = Math.min(1, age / 6F);
+            float alpha = Math.min(1, Math.max(0, (34 - age) / 10F)) * Math.min(1, intensity());
+            for (int i = 0; i < 14; i++) {
+                float a = Mth.TWO_PI * i / 14 + age * 0.18F;
+                Vec3 low = at.add(Mth.cos(a) * 1.1 * open, 60 * (1 - open), Mth.sin(a) * 1.1 * open);
+                int c = colors[i % colors.length];
+                Lightning.ribbon(out, m, eye, low, low.add(0, 60, 0), 0.24F,
+                        c >> 16 & 255, c >> 8 & 255, c & 255, (int) (120 * alpha));
+            }
+        });
+        shockwave(at, 3.0F, 20, w);
+    }
+
     /** Electricity crawling over entities that were struck. */
     public static void wrap(int[] ids, int life, WeaponType w) {
         if (ids.length == 0) return;
@@ -192,7 +230,7 @@ public final class LightningEffects {
         double side = p.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
         Vec3 right = new Vec3(-Mth.cos(yaw), 0, -Mth.sin(yaw));
         Vec3 front = new Vec3(-Mth.sin(yaw), 0, Mth.cos(yaw));
-        boolean raised = phase.airborne() || phase == Phase.CHARGE;
+        boolean raised = phase.airborne() || phase == Phase.CHARGE || phase == Phase.CAST || phase == Phase.BIFROST;
         Vec3 head = base.add(right.scale(0.42 * side)).add(front.scale(raised ? 0.1 : 0.4))
                 .add(0, raised ? 2.25 : 0.75, 0);
         boolean cruising = phase == Phase.HOVER && anim.age(pt) > Phase.CRUISE_DELAY;

@@ -35,6 +35,10 @@ public final class ModRegistry {
 
     public static final RegistryObject<Item> MJOLNIR =
             ITEMS.register("mjolnir", () -> new ThorWeaponItem(WeaponType.MJOLNIR));
+    public static final RegistryObject<Item> GUNGNIR =
+            ITEMS.register("gungnir", () -> new ThorWeaponItem(WeaponType.GUNGNIR));
+    public static final RegistryObject<Item> THUNDERBOLT =
+            ITEMS.register("thunderbolt", () -> new ThorWeaponItem(WeaponType.THUNDERBOLT));
     public static final RegistryObject<Item> SERUM =
             ITEMS.register("deadpool_serum", () -> new com.thormod.deadpool.SyringeItem(true));
     public static final RegistryObject<Item> EMPTY_SYRINGE =
@@ -86,6 +90,8 @@ public final class ModRegistry {
                     .icon(() -> new ItemStack(MJOLNIR.get()))
                     .displayItems((params, out) -> {
                         out.accept(MJOLNIR.get());
+                        out.accept(GUNGNIR.get());
+                        out.accept(THUNDERBOLT.get());
                         out.accept(SERUM.get());
                         out.accept(EMPTY_SYRINGE.get());
                     }).build());

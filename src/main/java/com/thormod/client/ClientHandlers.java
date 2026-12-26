@@ -74,6 +74,32 @@ public final class ClientHandlers {
                 sound(pos, ModRegistry.THUNDER.get(), 1.6F, 1.2F / p);
                 LightningEffects.wrap(new int[]{msg.sourceId()}, 20, w);
             }
+            case BEAM -> {
+                sound(pos, ModRegistry.STRIKE.get(), 1.4F, 1.4F);
+                sound(pos, ModRegistry.HAMMER_IMPACT.get(), 1.0F, 1.3F);
+                LightningEffects.beam(msg.sourceId(), pos, w);
+                LightningEffects.wrap(msg.targets(), 16, w);
+                burst(level, ModRegistry.GLOW.get(), pos, 14, 0.4);
+                shake(pos, 0.5F, 8);
+            }
+            case SMITE -> {
+                sound(pos, ModRegistry.THUNDER.get(), 4.0F, 1.1F);
+                sound(pos, ModRegistry.STRIKE.get(), 2.0F, 0.8F);
+                LightningEffects.skyStrike(pos, 40, w);
+                LightningEffects.skyStrike(pos, 30, w);
+                LightningEffects.impact(pos, msg.radius(), w, false);
+                LightningEffects.wrap(msg.targets(), 24, w);
+                debris(level, pos, msg.radius(), 50);
+                burst(level, ModRegistry.SPARK.get(), pos.add(0, 0.4, 0), 50, 0.9);
+                shake(pos, 1.1F, 16);
+            }
+            case BIFROST -> {
+                sound(pos, ModRegistry.LAUNCH.get(), 1.8F, 1.5F);
+                sound(pos, ModRegistry.HUM.get(), 2.0F, 1.6F);
+                LightningEffects.bifrost(pos, w);
+                burst(level, ModRegistry.GLOW.get(), pos.add(0, 1, 0), 30, 0.4);
+                shake(pos, 0.4F, 10);
+            }
             case CHARGE_IMPACT, SLAM -> {
                 boolean god = msg.type() == com.thormod.network.EffectType.SLAM;
                 float r = msg.radius();

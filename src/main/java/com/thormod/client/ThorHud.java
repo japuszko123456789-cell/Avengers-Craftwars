@@ -3,6 +3,7 @@ package com.thormod.client;
 import com.thormod.ThorMod;
 import com.thormod.combat.Phase;
 import com.thormod.item.ThorWeaponItem;
+import com.thormod.item.WeaponType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -24,6 +25,12 @@ public final class ThorHud {
     private static final ResourceLocation SLAM = ThorMod.id("textures/gui/slam.png");
     private static final ResourceLocation THROW = ThorMod.id("textures/gui/throw.png");
     private static final ResourceLocation FLIGHT = ThorMod.id("textures/gui/flight.png");
+    private static final ResourceLocation BEAM = ThorMod.id("textures/gui/beam.png");
+    private static final ResourceLocation SPEAR = ThorMod.id("textures/gui/spear.png");
+    private static final ResourceLocation BIFROST = ThorMod.id("textures/gui/bifrost.png");
+    private static final ResourceLocation SMITE = ThorMod.id("textures/gui/smite.png");
+    private static final ResourceLocation BOLT = ThorMod.id("textures/gui/bolt.png");
+    private static WeaponType weapon = WeaponType.MJOLNIR;
     private static final int RADIUS = 17, SPACING = 46;
     private static final float[] readyFlash = new float[3];
     private static final boolean[] wasReady = {true, true, true};
@@ -64,17 +71,23 @@ public final class ThorHud {
         g.fill(cx - 2, spark, cx + 2, spark + 5, 0xFFDDF2FF);
 
         // header
-        text(g, font, "MJOLNIR", cx, top - RADIUS - 13, left, 0xFFEAF6FF);
+        if (mc.player.getMainHandItem().getItem() instanceof ThorWeaponItem item) weapon = item.type();
+        String title = weapon.id.toUpperCase(java.util.Locale.ROOT);
+        g.drawString(font, title, left ? cx - RADIUS : cx + RADIUS - font.width(title), top - RADIUS - 13,
+                0xFF000000 | weapon.color, true);
 
-        slot(g, font, 0, cx, top, left, SLAM, "Thunder Slam",
+        boolean spear = weapon == WeaponType.GUNGNIR, bolt = weapon == WeaponType.THUNDERBOLT;
+        slot(g, font, 0, cx, top, left, spear ? BEAM : bolt ? SMITE : SLAM,
+                spear ? "Odin's Beam" : bolt ? "Sky Smite" : "Thunder Slam",
                 key(mc.options.keyAttack.getTranslatedKeyMessage().getString()),
-                "charge", partial, now, a.phase == Phase.CHARGE);
-        slot(g, font, 1, cx, top + SPACING, left, THROW, "Hammer Throw",
+                "charge", partial, now, a.phase == Phase.CHARGE || a.phase == Phase.CAST);
+        slot(g, font, 1, cx, top + SPACING, left, spear ? SPEAR : bolt ? BOLT : THROW,
+                spear ? "Spear Throw" : bolt ? "Bolt Throw" : "Hammer Throw",
                 key(mc.options.keyUse.getTranslatedKeyMessage().getString()),
                 "throw", partial, now, away);
-        slot(g, font, 2, cx, top + SPACING * 2, left, FLIGHT, "Flight",
+        slot(g, font, 2, cx, top + SPACING * 2, left, spear ? BIFROST : FLIGHT, spear ? "Bifrost" : "Flight",
                 "2x " + key(mc.options.keyJump.getTranslatedKeyMessage().getString()),
-                "flight", partial, now, a.phase.airborne());
+                "flight", partial, now, a.phase.airborne() || a.phase == Phase.BIFROST);
 
         // flight energy under the last slot
         if (a.phase.airborne()) {
@@ -90,6 +103,7 @@ public final class ThorHud {
     private static void slot(GuiGraphics g, Font font, int index, int cx, int cy, boolean left,
                              ResourceLocation icon, String name, String key, String ability,
                              float partial, float now, boolean active) {
+        ability = weapon.id + "." + ability;
         float cooling = ClientState.cooldownFraction(ability, partial);
         boolean ready = cooling <= 0;
         if (ready && !wasReady[index]) readyFlash[index] = 1;

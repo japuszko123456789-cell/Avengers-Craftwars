@@ -17,6 +17,10 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import java.util.Map;
+import java.util.HashMap;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.monster.WitherSkeleton;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -33,48 +37,59 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = ThorMod.ID, value = Dist.CLIENT)
 public final class MobActor {
 
-    /** Arm angles: shoulder x and z for right and left. NaN leaves that arm alone. */
-    private record Act(float lean, float rise, float rx, float rz, float lx, float lz) {
+    /** Body motion and arm angles. NaN leaves that arm alone. yaw turns both arms inward. */
+    private record Act(float lean, float rise, float forward, float grow, float rx, float lx, float inward) {
+        static Act body(float lean, float rise, float forward, float grow) {
+            return new Act(lean, rise, forward, grow, Float.NaN, Float.NaN, 0);
+        }
+
+        static Act arms(float rx, float lx, float inward) {
+            return new Act(0, 0, 0, 1, rx, lx, inward);
+        }
     }
 
-    private static Act act(Injury kind, float t) {
-        float none = Float.NaN;
+    private static Act act(Injury kind, float t, LivingEntity mob) {
+        int pop = kind.pop;
         float in = Poses.ease(2, 12, t);
-        float pull = Poses.ease(kind.pop * 0.45F, Math.max(1, kind.pop), t);
-        float chew = Math.abs(Mth.sin(t * 0.8F));
-        return switch (kind) {
-            // golem: both hands reach up, clamp, and haul upward and apart
-            case HALVED -> new Act(-6 * pull, 0, -1.3F * in - 1.2F * Poses.ease(8, 24, t), -0.25F * pull,
-                    -1.3F * in - 1.2F * Poses.ease(8, 24, t), 0.25F * pull);
-            // zombie: grips the arm, lunges to bite, then yanks back
-            case ZOMBIE_BITE -> new Act(t < kind.pop * 0.6F ? 22 * chew * in : -18 * pull, 0,
-                    -1.5F + 0.25F * chew, -0.25F, -1.5F - 0.25F * chew, 0.25F);
-            case HEADLESS -> new Act(-4 * pull, 0, -2.0F * in - 0.8F * pull, 0.2F,
-                    -2.0F * in - 0.8F * pull, -0.2F);
-            // brute: left hand chokes, right hand raises the axe and chops twice
-            case BOTH_ARMS -> {
-                float swing = -2.8F * Poses.ease(30, kind.pop - 3, t)
-                        + 2.5F * Poses.ease(kind.pop - 3, kind.pop, t)
-                        - 2.5F * Poses.ease(kind.pop + 6, kind.pop + 15, t)
-                        + 2.5F * Poses.ease(kind.pop + 15, kind.pop + 18, t);
-                yield new Act(6, 0, swing - 0.3F, 0, -2.0F * in, -0.1F);
+        float pull = Poses.ease(pop * 0.45F, Math.max(1, pop), t);
+        float done = Poses.ease(pop + 6, pop + 16, t);
+        return switch (kind.move) {
+            case HOIST -> {
+                float a = -Poses.golemArm(t, pop);
+                yield Act.arms(a, a, 0.27F);
             }
-            case CHOPPED_ARM, WITHERED_SIDE -> {
-                float raise = Poses.ease(10, kind.pop - 5, t);
-                float chop = Poses.ease(kind.pop - 3, kind.pop, t);
-                yield new Act(-10 * raise + 28 * chop, 0, -3.0F * raise + 2.4F * chop, 0,
-                        -1.4F * in, -0.2F);
+            case TUG -> Act.arms((-1.45F - 0.15F * pull) * (1 - done), (-1.45F - 0.15F * pull) * (1 - done), 0.3F);
+            case HEAD_PULL -> {
+                float a = -1.15F * in - 0.65F * Poses.ease(14, 34, t) + 0.9F * done;
+                yield Act.arms(a, a, 0.18F);
             }
-            // skeleton: takes aim and looses
-            case SHOT_LEG -> new Act(0, 0, -1.5F, 0.1F, -1.5F, -0.4F - 0.3F * Poses.ease(kind.pop - 3, kind.pop, t));
-            // spider: pounces and thrashes its head
-            case VENOM_LEG -> new Act(14 * in + Mth.sin(t * 1.4F) * 8 * in,
-                    0.45F * Mth.sin(Mth.PI * Poses.ease(0, 10, t)), none, none, none, none);
-            case MELTED -> new Act(14 * Mth.sin(Mth.PI * Poses.ease(0, 14, t)), 0, none, none, none, none);
-            // ravager: rears up and stamps
-            case FLATTENED -> new Act(-30 * Poses.ease(2, 14, t) + 45 * Poses.ease(15, 19, t),
-                    0.8F * (Poses.ease(2, 14, t) - Poses.ease(15, 19, t)), none, none, none, none);
-            default -> new Act(Mth.sin(t * 0.3F) * 4, 0, none, none, none, none);
+            // one hand holds the collar while the other swings the axe twice
+            case COLLAR -> {
+                float swing = -2.8F * Poses.ease(30, pop - 3, t) + 2.0F * Poses.ease(pop - 3, pop, t)
+                        - 2.0F * Poses.ease(pop + 6, pop + 15, t) + 2.0F * Poses.ease(pop + 15, pop + 18, t);
+                yield Act.arms(swing * (1 - Poses.ease(pop + 22, pop + 30, t)),
+                        -1.9F * in * (1 - Poses.ease(kind.scene - 14, kind.scene - 4, t)), 0.5F);
+            }
+            case CHOP -> {
+                float raise = Poses.ease(10, pop - 5, t);
+                float chop = Poses.ease(pop - 3, pop, t);
+                yield Act.arms(-3.0F * raise + 2.2F * chop, -1.2F * in * (1 - chop), 0.2F);
+            }
+            case SHOT -> Act.arms(-1.5F, -1.45F, 0.3F);
+            case DRAG -> Act.body(10 * in * (1 - done), 0.4F * Mth.sin(Mth.PI * Poses.ease(0, 12, t)),
+                    -0.2F * pull * (1 - done), 1);
+            case HEAD_THROW -> Act.body(0, Mth.sin(Mth.PI * Poses.ease(pop - 10, pop + 12, t)) * 0.7F,
+                    0, 1);
+            case SWALLOW -> { // swells up, slides over the player, then springs back after spitting
+                float over = Poses.ease(4, 18, t) - Poses.ease(pop, pop + 8, t);
+                float size = Math.max(1, 2.3F / Math.max(0.5F, mob.getBbWidth()));
+                yield Act.body(0, 0, over * kind.reach, 1 + (size - 1) * over);
+            }
+            case SQUISH -> Act.body(-22 * Poses.ease(2, 14, t) + 30 * Poses.ease(16, 20, t) - 8 * Poses.ease(24, 30, t),
+                    0.8F * (Poses.ease(2, 14, t) - Poses.ease(16, 20, t)), 0, 1);
+            case TOSS -> Act.body(-14 * Mth.sin(Mth.PI * Poses.ease(0, 12, t)), 0, 0, 1);
+            case SWARM -> Act.body(0, Math.abs(Mth.sin(t * 0.5F)) * 0.25F * (1 - done), 0, 1);
+            default -> Act.body(0, 0, 0, 1);
         };
     }
 
@@ -100,26 +115,38 @@ public final class MobActor {
         part.zScale = s;
     }
 
+    /** Items are taken out of the mob's hands for the draw, so nothing can appear twice. */
+    private static final Map<Integer, ItemStack[]> HELD = new HashMap<>();
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void pre(RenderLivingEvent.Pre<?, ?> event) {
         DeadpoolClient.Scene scene = DeadpoolClient.sceneFor(event.getEntity().getId());
         if (scene == null) return;
         LivingEntity mob = event.getEntity();
-        Act act = act(scene.kind(), scene.age(event.getPartialTick()));
+        Act act = act(scene.kind(), scene.age(event.getPartialTick()), mob);
         PoseStack stack = event.getPoseStack();
         stack.pushPose();
         float yaw = Mth.rotLerp(event.getPartialTick(), mob.yBodyRotO, mob.yBodyRot);
         stack.mulPose(Axis.YP.rotationDegrees(-yaw));
-        stack.translate(0, act.rise(), 0);
+        stack.translate(0, act.rise(), act.forward());
         stack.mulPose(Axis.XP.rotationDegrees(act.lean()));
+        stack.scale(act.grow(), act.grow(), act.grow());
         stack.mulPose(Axis.YP.rotationDegrees(yaw));
-        if (mob.isBaby()) return;
+
         EntityModel<?> model = event.getRenderer().getModel();
-        if (!Float.isNaN(act.rx())) {
-            scale(arm(model, true), 0);
-            scale(crossedArms(model), 0);
+        if (mob.isBaby() || (Float.isNaN(act.rx()) && Float.isNaN(act.lx())) || arm(model, true) == null) return;
+        HELD.put(mob.getId(), new ItemStack[]{mob.getMainHandItem(), mob.getOffhandItem()});
+        mob.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        mob.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        for (ModelPart part : new ModelPart[]{arm(model, true), arm(model, false), crossedArms(model)}) {
+            hide(part, true);
         }
-        if (!Float.isNaN(act.lx())) scale(arm(model, false), 0);
+    }
+
+    private static void hide(ModelPart part, boolean hidden) {
+        if (part == null) return;
+        scale(part, hidden ? 0 : 1); // some models reset one of these two, never both
+        part.visible = !hidden;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -127,23 +154,29 @@ public final class MobActor {
         DeadpoolClient.Scene scene = DeadpoolClient.sceneFor(event.getEntity().getId());
         if (scene == null) return;
         LivingEntity mob = event.getEntity();
-        EntityModel<?> model = event.getRenderer().getModel();
-        // Models are shared by every mob of the type, so always restore them.
-        scale(arm(model, true), 1);
-        scale(arm(model, false), 1);
-        scale(crossedArms(model), 1);
-        if (!mob.isBaby()) {
-            Act act = act(scene.kind(), scene.age(event.getPartialTick()));
-            drawArm(event, mob, model, true, act.rx(), act.rz());
-            drawArm(event, mob, model, false, act.lx(), act.lz());
+        ItemStack[] held = HELD.remove(mob.getId());
+        if (held != null) {
+            mob.setItemInHand(InteractionHand.MAIN_HAND, held[0]);
+            mob.setItemInHand(InteractionHand.OFF_HAND, held[1]);
+            EntityModel<?> model = event.getRenderer().getModel();
+            ModelPart crossed = crossedArms(model);
+            // Models are shared by every mob of the type, so always restore them.
+            hide(arm(model, true), false);
+            hide(arm(model, false), false);
+            hide(crossed, false);
+            if (crossed != null) crossed.visible = false;
+            Act act = act(scene.kind(), scene.age(event.getPartialTick()), mob);
+            boolean leftHanded = mob.getMainArm() == HumanoidArm.LEFT;
+            drawArm(event, mob, model, true, act.rx(), -act.inward(), held[leftHanded ? 1 : 0]);
+            drawArm(event, mob, model, false, act.lx(), act.inward(), held[leftHanded ? 0 : 1]);
         }
         event.getPoseStack().popPose();
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void drawArm(RenderLivingEvent<?, ?> event, LivingEntity mob, EntityModel<?> model,
-                                boolean right, float x, float z) {
-        ModelPart part = Float.isNaN(x) ? null : arm(model, right);
+                                boolean right, float x, float turn, ItemStack held) {
+        ModelPart part = arm(model, right);
         if (part == null) return;
         ResourceLocation texture = ((LivingEntityRenderer) event.getRenderer()).getTextureLocation(mob);
         PoseStack stack = event.getPoseStack();
@@ -158,20 +191,20 @@ public final class MobActor {
 
         float ox = part.xRot, oy = part.yRot, oz = part.zRot;
         boolean visible = part.visible;
-        part.xRot = x;
-        part.yRot = 0;
-        part.zRot = z;
+        part.xRot = Float.isNaN(x) ? ox : x;
+        part.yRot = Float.isNaN(x) ? oy : turn;
+        part.zRot = Float.isNaN(x) ? oz : 0;
         part.visible = true;
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
         part.render(stack, out, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
 
-        ItemStack held = mob.getMainHandItem();
-        if (right && !held.isEmpty()) {
+        if (!held.isEmpty()) {
             part.translateAndRotate(stack);
             stack.mulPose(Axis.XP.rotationDegrees(-90));
             stack.mulPose(Axis.YP.rotationDegrees(180));
-            stack.translate(1 / 16F, 0.125F, -0.625F);
-            Minecraft.getInstance().getItemRenderer().renderStatic(held, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+            stack.translate((right ? 1 : -1) / 16F, 0.125F, -0.625F);
+            Minecraft.getInstance().getItemRenderer().renderStatic(held, right
+                            ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
                     event.getPackedLight(), OverlayTexture.NO_OVERLAY, stack, buffers, mob.level(), mob.getId());
         }
         part.xRot = ox;

@@ -109,7 +109,13 @@ public class ThrownWeaponEntity extends Entity {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         if (block.getType() != HitResult.Type.MISS) to = block.getLocation();
 
-        strikeAlong(owner, from, to, weapon().stats().throwDamage.get());
+        Vec3 struck = strikeAlong(owner, from, to, weapon().stats().throwDamage.get());
+        if (struck != null && weapon() == WeaponType.THUNDERBOLT) { // the bolt bursts on the first thing it touches
+            setPos(struck.x, struck.y, struck.z);
+            explode(owner, struck);
+            startReturn(owner);
+            return;
+        }
         travelled += from.distanceTo(to);
         setPos(to.x, to.y, to.z);
 
@@ -147,7 +153,8 @@ public class ThrownWeaponEntity extends Entity {
     }
 
     /** Sweeps the path so fast throws cannot tunnel. Each entity is hit once per throw. */
-    private void strikeAlong(ServerPlayer owner, Vec3 from, Vec3 to, double damage) {
+    private Vec3 strikeAlong(ServerPlayer owner, Vec3 from, Vec3 to, double damage) {
+        Vec3 first = null;
         double pad = 0.5 * weapon().power;
         AABB sweep = new AABB(from, to).inflate(pad + 0.5);
         for (Entity e : level().getEntities(this, sweep, x -> Impacts.canHit(owner, x))) {
@@ -159,7 +166,9 @@ public class ThrownWeaponEntity extends Entity {
             Impacts.hit(owner, this, (LivingEntity) e, damage, from, weapon().stats().knockback.get());
             Vec3 at = e.position().add(0, e.getBbHeight() * 0.5, 0);
             Net.effect(owner, EffectType.HIT, weapon(), at, 1.5F, e.getId());
+            if (first == null) first = at;
         }
+        return first;
     }
 
     /** Small area blast when the throw strikes a block. Once per throw. */
@@ -167,7 +176,7 @@ public class ThrownWeaponEntity extends Entity {
         if (exploded) return;
         exploded = true;
         WeaponType w = weapon();
-        double radius = 2.5;
+        double radius = w == WeaponType.THUNDERBOLT ? 4.0 : 2.5;
         Impacts.area(owner, w, at, radius, w.stats().throwDamage.get() * 0.5,
                 w.stats().knockback.get(), EffectType.THROW_IMPACT);
     }

@@ -26,8 +26,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.function.Consumer;
 
 /**
- * A jointed copy of the player model (knees and elbows) used while maimed, plus the small voxel
- * boxes used for stumps and stretchy strands.
+ * A six-part blocky copy of the player (head, torso, two arms, two legs) used while maimed.
  */
 public final class Rig {
     public static final ResourceLocation WHITE = ThorMod.id("textures/misc_white.png");
@@ -35,32 +34,32 @@ public final class Rig {
 
     /** One animation frame. Angles in radians unless noted. */
     public static final class Pose {
-        /** height of the hips above the ground in blocks, forward lean and roll in degrees */
-        public float hip = 0.7F, pitch, roll;
+        /** hip height and distance toward the attacker in blocks; lean and roll in degrees */
+        public float hip = 0.7F, fwd, pitch, roll;
         public float spine, head, headTurn;
-        public float rax, raz, rel, lax, laz, lel;  // arms: shoulder x, shoulder z, elbow
-        public float rlx, rlz, rkn, llx, llz, lkn;  // legs: hip x, hip z, knee
-        public float rks, lks;                      // sideways knee bend, for breaks
+        public float rax, raz, lax, laz;   // arms
+        public float rlx, rlz, llx, llz;   // legs
 
         private float[] array() {
-            return new float[]{hip, pitch, roll, spine, head, headTurn, rax, raz, rel, lax, laz, lel,
-                    rlx, rlz, rkn, llx, llz, lkn, rks, lks};
+            return new float[]{hip, fwd, pitch, roll, spine, head, headTurn, rax, raz, lax, laz, rlx, rlz, llx, llz};
         }
 
         public static Pose mix(Pose a, Pose b, float k) {
             float[] x = a.array(), y = b.array();
             for (int i = 0; i < x.length; i++) x[i] += (y[i] - x[i]) * k;
             Pose p = new Pose();
-            p.hip = x[0]; p.pitch = x[1]; p.roll = x[2]; p.spine = x[3]; p.head = x[4]; p.headTurn = x[5];
-            p.rax = x[6]; p.raz = x[7]; p.rel = x[8]; p.lax = x[9]; p.laz = x[10]; p.lel = x[11];
-            p.rlx = x[12]; p.rlz = x[13]; p.rkn = x[14]; p.llx = x[15]; p.llz = x[16]; p.lkn = x[17];
-            p.rks = x[18]; p.lks = x[19];
+            p.hip = x[0]; p.fwd = x[1]; p.pitch = x[2]; p.roll = x[3]; p.spine = x[4]; p.head = x[5];
+            p.headTurn = x[6]; p.rax = x[7]; p.raz = x[8]; p.lax = x[9]; p.laz = x[10];
+            p.rlx = x[11]; p.rlz = x[12]; p.llx = x[13]; p.llz = x[14];
             return p;
         }
     }
 
-    private record Limb(ModelPart upper, ModelPart upperLayer, ModelPart lower, ModelPart lowerLayer,
-                        float px, float py, float jx, float jy) {
+    public enum Bone {
+        HEAD, TORSO, RIGHT_ARM, LEFT_ARM, RIGHT_LEG, LEFT_LEG
+    }
+
+    private record Limb(ModelPart part, ModelPart layer, float px, float py, float cx) {
     }
 
     private static ModelPart head, hat, torso, jacket;
@@ -73,11 +72,9 @@ public final class Rig {
         return LayerDefinition.create(mesh, 64, 64).bakeRoot().getChild("p");
     }
 
-    private static Limb limb(int u, int v, int lu, int lv, float x, int w, float px, float py,
-                             float jx, float jy, float lx, float ly) {
-        return new Limb(box(u, v, x, ly, -2, w, 6, 4, 0), box(lu, lv, x, ly, -2, w, 6, 4, 0.25F),
-                box(u, v + 6, lx, 0, -2, w, 6, 4, -0.02F), box(lu, lv + 6, lx, 0, -2, w, 6, 4, 0.23F),
-                px, py, jx, jy);
+    private static Limb limb(int u, int v, int lu, int lv, float x, float y, int w, float px, float py) {
+        return new Limb(box(u, v, x, y, -2, w, 12, 4, 0), box(lu, lv, x, y, -2, w, 12, 4, 0.25F),
+                px, py, x + w / 2F);
     }
 
     private static void build() {
@@ -89,12 +86,11 @@ public final class Rig {
         limbs = new Limb[2][];
         for (int slim = 0; slim < 2; slim++) {
             int w = slim == 1 ? 3 : 4;
-            float rx = slim == 1 ? -2 : -3;
             limbs[slim] = new Limb[]{
-                    limb(40, 16, 40, 32, rx, w, -5, 2, rx + w / 2F, 4, -w / 2F, -2),
-                    limb(32, 48, 48, 48, -1, w, 5, 2, -1 + w / 2F, 4, -w / 2F, -2),
-                    limb(0, 16, 0, 32, -2, 4, -1.9F, 12, 0, 6, -2, 0),
-                    limb(16, 48, 0, 48, -2, 4, 1.9F, 12, 0, 6, -2, 0)};
+                    limb(40, 16, 40, 32, slim == 1 ? -2 : -3, -2, w, -5, 2),
+                    limb(32, 48, 48, 48, -1, -2, w, 5, 2),
+                    limb(0, 16, 0, 32, -2, 0, 4, -1.9F, 12),
+                    limb(16, 48, 0, 48, -2, 0, 4, 1.9F, 12)};
         }
     }
 
@@ -102,69 +98,10 @@ public final class Rig {
         return part == Parts.RIGHT_ARM ? 0 : part == Parts.LEFT_ARM ? 1 : part == Parts.RIGHT_LEG ? 2 : 3;
     }
 
-    public enum Bone {
-        TORSO, HEAD, RIGHT_UPPER_ARM, RIGHT_FOREARM, LEFT_UPPER_ARM, LEFT_FOREARM,
-        RIGHT_THIGH, RIGHT_SHIN, LEFT_THIGH, LEFT_SHIN;
-
-        Bone lower() {
-            return values()[ordinal() + 1];
-        }
-    }
-
-    /** Draws one part pointing from {@code a} to {@code b}. */
-    public static void bone(PoseStack stack, Skin skin, Bone bone, Vec3 a, Vec3 b, Vec3 side, float length) {
-        build();
-        if (length <= 0.02F) {
-            stumpAt(stack, skin, a, b);
-            return;
-        }
-        Vector3f y = new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z));
-        if (y.lengthSquared() < 1.0E-6F) return;
-        y.normalize();
-        if (bone == Bone.HEAD) y.negate(); // the head is modelled upward from the neck
-        Vector3f x = new Vector3f((float) side.x, (float) side.y, (float) side.z);
-        x.sub(new Vector3f(y).mul(x.dot(y)));
-        if (x.lengthSquared() < 1.0E-6F) x.set(y.z, y.x, y.y);
-        x.normalize();
-        Vector3f z = new Vector3f(x).cross(y);
-        stack.pushPose();
-        stack.translate(a.x, a.y, a.z);
-        stack.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(x, y, z)));
-        stack.scale(SCALE, SCALE, SCALE);
-        if (length < 0.999F) stack.scale(0.45F + 0.55F * length, length, 0.45F + 0.55F * length);
-        float pink = Math.max(0, 1 - length);
-        if (bone == Bone.TORSO) {
-            skin.draw(stack, torso, 0);
-            skin.draw(stack, jacket, 0);
-        } else if (bone == Bone.HEAD) {
-            skin.draw(stack, head, pink);
-            skin.draw(stack, hat, pink);
-        } else {
-            int k = bone.ordinal() - Bone.RIGHT_UPPER_ARM.ordinal(); // pairs: arms, then legs
-            Limb l = limbs[skin.slim ? 1 : 0][k / 2];
-            boolean lower = k % 2 == 1;
-            float cx = k / 2 < 2 && !lower ? l.jx() : 0; // only upper arms are modelled off-centre
-            stack.translate(-cx / 16F, k / 2 < 2 && !lower ? 2 / 16F : 0, 0);
-            if (lower) {
-                skin.draw(stack, l.lower(), pink);
-                skin.draw(stack, l.lowerLayer(), pink);
-            } else {
-                skin.draw(stack, l.upper(), pink);
-                skin.draw(stack, l.upperLayer(), pink);
-            }
-        }
-        stack.popPose();
-    }
-
-    public static void stumpAt(PoseStack stack, Skin skin, Vec3 a, Vec3 b) {
-        VertexConsumer out = skin.buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
-        cube(stack, out, (float) a.x, (float) a.y, (float) a.z, 0.09F, 0.09F, 0.09F, 0x8E1218, skin.light);
-    }
-
     /** Moves the stack from the entity's feet into model space (units of pixels/16, y down). */
     public static void toModel(PoseStack stack, Pose p, float yaw) {
         stack.mulPose(Axis.YP.rotationDegrees(180 - yaw));
-        stack.translate(0, p.hip, 0);
+        stack.translate(0, p.hip, -p.fwd);
         stack.mulPose(Axis.XP.rotationDegrees(-p.pitch));
         stack.mulPose(Axis.ZP.rotationDegrees(p.roll));
         stack.translate(0, -0.7F, 0);
@@ -207,7 +144,7 @@ public final class Rig {
         final ResourceLocation texture;
         final boolean slim;
         final int light;
-        /** colour multiplier, for charring and frost */
+        /** colour multiplier, for soot and frost */
         public float r = 1, g = 1, b = 1;
 
         public Skin(MultiBufferSource buffers, ResourceLocation texture, boolean slim, int light) {
@@ -222,20 +159,19 @@ public final class Rig {
             return buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
         }
 
-        private void draw(PoseStack stack, ModelPart part, float pink) {
-            part.render(stack, out(), light, OverlayTexture.NO_OVERLAY,
-                    r, g * (1 - pink * 0.45F), b * (1 - pink * 0.45F), 1);
+        private void draw(PoseStack stack, ModelPart part) {
+            part.render(stack, out(), light, OverlayTexture.NO_OVERLAY, r, g, b, 1);
         }
     }
 
-    /**
-     * @param growth length of each part 0..1, indexed head, rightArm, leftArm, rightLeg, leftLeg
-     */
     public static void draw(PoseStack stack, Skin skin, Pose p, float yaw, float[] growth) {
         draw(stack, skin, p, yaw, growth, null);
     }
 
-    /** {@code onHead} draws things stuck in the head, in head space (pixels/16, y down, front is -z). */
+    /**
+     * @param growth size of each part 0..1, indexed head, rightArm, leftArm, rightLeg, leftLeg
+     * @param onHead draws things stuck in the head, in head space (y down, front is -z)
+     */
     public static void draw(PoseStack stack, Skin skin, Pose p, float yaw, float[] growth,
                             Consumer<PoseStack> onHead) {
         build();
@@ -244,82 +180,98 @@ public final class Rig {
 
         stack.pushPose();
         upperBody(stack, p);
-        skin.draw(stack, torso, 0);
-        skin.draw(stack, jacket, 0);
+        skin.draw(stack, torso);
+        skin.draw(stack, jacket);
         stack.pushPose();
         stack.mulPose(Axis.YP.rotation(p.headTurn));
         stack.mulPose(Axis.XP.rotation(p.head));
-        if (growth[0] >= 0.999F) {
-            skin.draw(stack, head, 0);
-            skin.draw(stack, hat, 0);
-        } else {
-            stump(stack, skin, 0, 0, 0, 6);
-            if (growth[0] > 0.02F) {
-                stack.scale(growth[0], growth[0], growth[0]);
-                skin.draw(stack, head, 1 - growth[0]);
-            }
+        if (growth[0] > 0.02F) {
+            stack.scale(growth[0], growth[0], growth[0]);
+            skin.draw(stack, head);
+            skin.draw(stack, hat);
+            if (onHead != null) onHead.accept(stack);
         }
-        if (onHead != null) onHead.accept(stack);
         stack.popPose();
-        limbPair(stack, skin, p.rax, p.raz, p.rel, 0, 0, growth[1]);
-        limbPair(stack, skin, p.lax, p.laz, p.lel, 0, 1, growth[2]);
+        limbAt(stack, skin, p.rax, p.raz, 0, growth[1]);
+        limbAt(stack, skin, p.lax, p.laz, 1, growth[2]);
         stack.popPose();
 
-        limbPair(stack, skin, p.rlx, p.rlz, p.rkn, p.rks, 2, growth[3]);
-        limbPair(stack, skin, p.llx, p.llz, p.lkn, p.lks, 3, growth[4]);
+        limbAt(stack, skin, p.rlx, p.rlz, 2, growth[3]);
+        limbAt(stack, skin, p.llx, p.llz, 3, growth[4]);
         stack.popPose();
     }
 
-    private static void limbPair(PoseStack stack, Skin skin, float x, float z, float bend, float side,
-                                 int index, float growth) {
+    private static void limbAt(PoseStack stack, Skin skin, float x, float z, int index, float growth) {
         Limb l = limbs[skin.slim ? 1 : 0][index];
         stack.pushPose();
         joint(stack, l.px(), l.py(), x, z);
         if (growth < 0.999F) {
-            stump(stack, skin, 0, index < 2 ? -1 : 0, 0, 4);
+            stud(stack, skin, l.cx() / 16F, 0, 0);
             if (growth <= 0.02F) {
                 stack.popPose();
                 return;
             }
-            float width = 0.45F + 0.55F * growth;
+            float width = 0.5F + 0.5F * growth;
             stack.scale(width, growth, width);
         }
-        float pink = Math.max(0, 1 - growth);
-        skin.draw(stack, l.upper(), pink);
-        skin.draw(stack, l.upperLayer(), pink);
-        joint(stack, l.jx(), l.jy(), bend, side);
-        skin.draw(stack, l.lower(), pink);
-        skin.draw(stack, l.lowerLayer(), pink);
+        skin.draw(stack, l.part());
+        skin.draw(stack, l.layer());
         stack.popPose();
     }
 
-    /** A whole limb (or head) on its own, for pieces that have come off. Drawn about its middle. */
-    public static void drawPiece(PoseStack stack, Skin skin, int part) {
+    /** Draws one part pointing from {@code a} to {@code b}, squashed to {@code size} of its length. */
+    public static void bone(PoseStack stack, Skin skin, Bone bone, Vec3 a, Vec3 b, Vec3 side, float size) {
         build();
+        if (size <= 0.02F) return;
+        Vector3f y = new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z));
+        if (y.lengthSquared() < 1.0E-6F) return;
+        y.normalize();
+        if (bone == Bone.HEAD) y.negate(); // the head is modelled upward from the neck
+        Vector3f x = new Vector3f((float) side.x, (float) side.y, (float) side.z);
+        x.sub(new Vector3f(y).mul(x.dot(y)));
+        if (x.lengthSquared() < 1.0E-6F) x.set(y.z, y.x, y.y);
+        x.normalize();
+        Vector3f z = new Vector3f(x).cross(y);
         stack.pushPose();
-        stack.scale(-SCALE, -SCALE, SCALE);
-        if (part == Parts.HEAD) {
-            stack.translate(0, 4 / 16F, 0);
-            skin.draw(stack, head, 0);
-            skin.draw(stack, hat, 0);
+        stack.translate(a.x, a.y, a.z);
+        stack.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(x, y, z)));
+        stack.scale(SCALE, SCALE, SCALE);
+        if (size < 0.999F) stack.scale(0.5F + 0.5F * size, size, 0.5F + 0.5F * size);
+        if (bone == Bone.TORSO) {
+            skin.draw(stack, torso);
+            skin.draw(stack, jacket);
+        } else if (bone == Bone.HEAD) {
+            skin.draw(stack, head);
+            skin.draw(stack, hat);
         } else {
-            Limb l = limbs[skin.slim ? 1 : 0][index(part)];
-            stack.translate(0, (index(part) < 2 ? -4 : -6) / 16F, 0);
-            stump(stack, skin, 0, index(part) < 2 ? -1 : 0, 0, 4);
-            skin.draw(stack, l.upper(), 0);
-            skin.draw(stack, l.upperLayer(), 0);
-            joint(stack, l.jx(), l.jy(), 0.25F, 0);
-            skin.draw(stack, l.lower(), 0);
-            skin.draw(stack, l.lowerLayer(), 0);
+            Limb l = limbs[skin.slim ? 1 : 0][bone.ordinal() - Bone.RIGHT_ARM.ordinal()];
+            boolean arm = bone == Bone.RIGHT_ARM || bone == Bone.LEFT_ARM;
+            stack.translate(-l.cx() / 16F, arm ? 2 / 16F : 0, 0);
+            skin.draw(stack, l.part());
+            skin.draw(stack, l.layer());
         }
         stack.popPose();
     }
 
-    /** Blocky cross-section: red square with a pale centre. Units are model pixels. */
-    private static void stump(PoseStack stack, Skin skin, float x, float y, float z, int size) {
+    /** A whole limb (or head) on its own, drawn about its middle. */
+    public static void drawPiece(PoseStack stack, Skin skin, int part) {
+        Bone bone = boneOf(part);
+        double half = part == Parts.HEAD ? 0.23 : 0.35;
+        Vec3 top = new Vec3(0, half, 0), bottom = new Vec3(0, -half, 0);
+        if (part == Parts.HEAD) bone(stack, skin, bone, bottom, top, new Vec3(-1, 0, 0), 1);
+        else bone(stack, skin, bone, top, bottom, new Vec3(-1, 0, 0), 1);
+    }
+
+    public static Bone boneOf(int part) {
+        return part == Parts.HEAD ? Bone.HEAD : part == Parts.RIGHT_ARM ? Bone.RIGHT_ARM
+                : part == Parts.LEFT_ARM ? Bone.LEFT_ARM : part == Parts.RIGHT_LEG ? Bone.RIGHT_LEG : Bone.LEFT_LEG;
+    }
+
+    /** Toy-figure socket where a part is missing: a plain peg, nothing gory. */
+    private static void stud(PoseStack stack, Skin skin, float x, float y, float z) {
         VertexConsumer out = skin.buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
-        cube(stack, out, x / 16F, y / 16F, z / 16F, size / 32F, 0.6F / 16F, size / 32F, 0x8E1218, skin.light);
-        cube(stack, out, x / 16F, y / 16F, z / 16F, size / 90F, 0.8F / 16F, size / 90F, 0xF1E3CB, skin.light);
+        cube(stack, out, x, y, z, 1.6F / 16F, 0.5F / 16F, 1.6F / 16F, 0xD9D9E0, skin.light);
+        cube(stack, out, x, y, z, 0.8F / 16F, 0.9F / 16F, 0.8F / 16F, 0x9A9AA8, skin.light);
     }
 
     public static void cube(PoseStack stack, VertexConsumer out, float x, float y, float z,
@@ -347,34 +299,23 @@ public final class Rig {
         return v - Mth.floor(v);
     }
 
-    /**
-     * The stretchy pull: strings of voxels from the stump to the part that sag, thin out, snap one
-     * by one and then recoil into both ends.
-     *
-     * @param pull       0..1 how far the part has been drawn away
-     * @param sinceBreak ticks since the part came off, or negative while still attached
-     */
+    /** A cartoon stretch: a few blocky strings that thin out, snap and spring back. */
     public static void strands(PoseStack stack, MultiBufferSource buffers, float[] from, float[] to, float pull,
                                float sinceBreak, int color, int light, int seed) {
+        if (sinceBreak >= 10) return;
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
-        for (int k = 0; k < 9; k++) {
-            float ox = (hash(seed + k * 3) - 0.5F) * 0.2F;
-            float oy = (hash(seed + k * 3 + 1) - 0.5F) * 0.12F;
-            float oz = (hash(seed + k * 3 + 2) - 0.5F) * 0.2F;
-            boolean snapped = sinceBreak >= 0 || pull > 0.6F + 0.4F * hash(seed + k + 40);
-            float recoil = sinceBreak >= 0 ? Math.max(0, 1 - sinceBreak / 14F) : 0.45F;
-            if (sinceBreak >= 14) continue;
-            float sag = (0.08F + 0.22F * hash(seed + k + 80)) * pull;
-            int steps = 16;
-            for (int i = 0; i <= steps; i++) {
-                float u = i / (float) steps;
+        for (int k = 0; k < 4; k++) {
+            float ox = (k % 2 == 0 ? -1 : 1) * 0.06F;
+            float oz = (k / 2 == 0 ? -1 : 1) * 0.05F;
+            boolean snapped = sinceBreak >= 0 || pull > 0.75F + 0.25F * hash(seed + k);
+            float recoil = sinceBreak >= 0 ? Math.max(0, 1 - sinceBreak / 10F) : 0.5F;
+            for (int i = 0; i <= 10; i++) {
+                float u = i / 10F;
                 if (snapped && u > recoil * 0.5F && u < 1 - recoil * 0.5F) continue;
-                float droop = snapped ? (u < 0.5F ? u : 1 - u) * sag * 2.5F : Mth.sin(u * Mth.PI) * sag;
-                float thin = 1 - 0.75F * Mth.sin(u * Mth.PI) * pull;
-                float size = (k < 3 ? 0.04F : 0.024F) * thin;
-                int tone = (i + k) % 4 == 0 ? 0xF0A0A0 : color;
-                cube(stack, out, Mth.lerp(u, from[0], to[0]) + ox, Mth.lerp(u, from[1], to[1]) + oy - droop,
-                        Mth.lerp(u, from[2], to[2]) + oz, size, size, size, tone, light);
+                float droop = Mth.sin(u * Mth.PI) * 0.12F * pull;
+                float size = 0.045F * (1 - 0.6F * Mth.sin(u * Mth.PI) * pull);
+                cube(stack, out, Mth.lerp(u, from[0], to[0]) + ox, Mth.lerp(u, from[1], to[1]) - droop,
+                        Mth.lerp(u, from[2], to[2]) + oz, size, size, size, color, light);
             }
         }
     }

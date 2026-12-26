@@ -14,8 +14,8 @@ import java.util.List;
 /** Small Verlet ragdoll: points joined by sticks, falling and colliding with blocks. */
 public final class Ragdoll {
     // body point indices
-    private static final int NECK = 0, HIP = 1, TOP = 2, RS = 3, LS = 4, RE = 5, LE = 6, RH = 7, LH = 8,
-            RP = 9, LP = 10, RK = 11, LK = 12, RF = 13, LF = 14;
+    private static final int NECK = 0, HIP = 1, TOP = 2, RS = 3, LS = 4, RH = 5, LH = 6,
+            RP = 7, LP = 8, RF = 9, LF = 10;
 
     private record Stick(int a, int b, double length, double stiffness) {
     }
@@ -40,9 +40,8 @@ public final class Ragdoll {
     public static Ragdoll body(Vec3 feet, float yaw, Vec3 velocity) {
         Vec3 r = Vec3.directionFromRotation(0, yaw + 90);
         double[][] layout = { // side, height
-                {0, 1.4}, {0, 0.72}, {0, 1.85}, {0.3, 1.38}, {-0.3, 1.38}, {0.36, 1.08}, {-0.36, 1.08},
-                {0.4, 0.75}, {-0.4, 0.75}, {0.13, 0.72}, {-0.13, 0.72}, {0.14, 0.38}, {-0.14, 0.38},
-                {0.15, 0.12}, {-0.15, 0.12}};
+                {0, 1.4}, {0, 0.75}, {0, 1.85}, {0.3, 1.36}, {-0.3, 1.36}, {0.36, 0.72}, {-0.36, 0.72},
+                {0.12, 0.75}, {-0.12, 0.75}, {0.14, 0.12}, {-0.14, 0.12}};
         Vec3[] points = new Vec3[layout.length];
         for (int i = 0; i < layout.length; i++) {
             points[i] = feet.add(r.scale(layout[i][0])).add(0, layout[i][1], 0);
@@ -51,28 +50,24 @@ public final class Ragdoll {
         // the upper body topples first
         for (int i : new int[]{NECK, TOP, RS, LS}) d.old[i] = d.old[i].subtract(velocity.scale(0.8));
         int[][] bones = {{NECK, HIP}, {NECK, TOP}, {NECK, RS}, {NECK, LS}, {RS, LS}, {RS, HIP}, {LS, HIP},
-                {HIP, RP}, {HIP, LP}, {RP, LP}, {NECK, RP}, {NECK, LP}, {RS, RE}, {RE, RH}, {LS, LE}, {LE, LH},
-                {RP, RK}, {RK, RF}, {LP, LK}, {LK, LF}};
+                {HIP, RP}, {HIP, LP}, {RP, LP}, {NECK, RP}, {NECK, LP}, {RS, RH}, {LS, LH}, {RP, RF}, {LP, LF}};
         for (int[] b : bones) d.stick(b[0], b[1], 1);
-        // soft braces stop joints folding through themselves
-        for (int[] b : new int[][]{{TOP, RS}, {TOP, LS}, {TOP, HIP}, {RS, RH}, {LS, LH}, {RP, RF}, {LP, LF},
-                {RK, LK}}) {
-            d.stick(b[0], b[1], 0.08);
+        // soft braces stop parts folding through each other
+        for (int[] b : new int[][]{{TOP, RS}, {TOP, LS}, {TOP, HIP}, {RH, HIP}, {LH, HIP}, {RF, LF}}) {
+            d.stick(b[0], b[1], 0.06);
         }
         return d;
     }
 
-    /** One severed part: two or three points in a chain. */
+    /** One severed part: a single rigid stick. */
     public static Ragdoll piece(int part, Vec3 at, float yaw, Vec3 velocity) {
-        Vec3 down = new Vec3(0, -1, 0);
-        Vec3 tilt = Vec3.directionFromRotation(0, yaw + 90).scale(0.12);
-        Vec3[] points = part == Parts.HEAD
-                ? new Vec3[]{at.add(0, -0.23, 0), at.add(tilt).add(0, 0.23, 0)}
-                : new Vec3[]{at.add(0, 0.34, 0), at.add(tilt), at.add(down.scale(0.34))};
+        Vec3 tilt = Vec3.directionFromRotation(0, yaw + 90).scale(0.1);
+        double half = part == Parts.HEAD ? 0.23 : 0.33;
+        Vec3[] points = {at.add(0, part == Parts.HEAD ? -half : half, 0),
+                at.add(tilt).add(0, part == Parts.HEAD ? half : -half, 0)};
         Ragdoll d = new Ragdoll(points, velocity);
         d.old[0] = d.old[0].subtract(tilt.scale(0.6)); // a little spin
-        for (int i = 0; i + 1 < points.length; i++) d.stick(i, i + 1, 1);
-        if (points.length == 3) d.stick(0, 2, 0.15);
+        d.stick(0, 1, 1);
         return d;
     }
 
@@ -145,43 +140,20 @@ public final class Ragdoll {
 
     /** Draws a severed part. The stack is at world position {@code origin}. */
     public void drawPiece(PoseStack stack, Rig.Skin skin, int part, Vec3 origin, float partial) {
-        Vec3 side = new Vec3(1, 0, 0);
-        if (part == Parts.HEAD) {
-            Rig.bone(stack, skin, Rig.Bone.HEAD, at(0, partial).subtract(origin), at(1, partial).subtract(origin),
-                    side, 1);
-            return;
-        }
-        Rig.Bone upper = part == Parts.RIGHT_ARM ? Rig.Bone.RIGHT_UPPER_ARM
-                : part == Parts.LEFT_ARM ? Rig.Bone.LEFT_UPPER_ARM
-                : part == Parts.RIGHT_LEG ? Rig.Bone.RIGHT_THIGH : Rig.Bone.LEFT_THIGH;
-        Rig.bone(stack, skin, upper, at(0, partial).subtract(origin), at(1, partial).subtract(origin), side, 1);
-        Rig.bone(stack, skin, upper.lower(), at(1, partial).subtract(origin), at(2, partial).subtract(origin), side, 1);
+        Rig.bone(stack, skin, Rig.boneOf(part), at(0, partial).subtract(origin), at(1, partial).subtract(origin),
+                new Vec3(1, 0, 0), 1);
     }
 
-    /**
-     * Draws the whole body. {@code growth} is indexed head, rightArm, leftArm, rightLeg, leftLeg;
-     * missing parts grow back out of the stumps.
-     */
+    /** Draws the whole body. {@code growth} is indexed head, rightArm, leftArm, rightLeg, leftLeg. */
     public void drawBody(PoseStack stack, Rig.Skin skin, float[] growth, Vec3 origin, float partial) {
         Vec3[] p = new Vec3[pos.length];
         for (int i = 0; i < p.length; i++) p[i] = at(i, partial).subtract(origin);
         Vec3 side = p[LS].subtract(p[RS]);
         Rig.bone(stack, skin, Rig.Bone.TORSO, p[NECK], p[HIP], side, 1);
         Rig.bone(stack, skin, Rig.Bone.HEAD, p[NECK], p[TOP], side, growth[0]);
-        limb(stack, skin, Rig.Bone.RIGHT_UPPER_ARM, p[RS], p[RE], p[RH], side, growth[1]);
-        limb(stack, skin, Rig.Bone.LEFT_UPPER_ARM, p[LS], p[LE], p[LH], side, growth[2]);
-        limb(stack, skin, Rig.Bone.RIGHT_THIGH, p[RP], p[RK], p[RF], side, growth[3]);
-        limb(stack, skin, Rig.Bone.LEFT_THIGH, p[LP], p[LK], p[LF], side, growth[4]);
-    }
-
-    private static void limb(PoseStack stack, Rig.Skin skin, Rig.Bone upper, Vec3 a, Vec3 b, Vec3 c, Vec3 side,
-                             float growth) {
-        if (growth <= 0.02F) {
-            Rig.stumpAt(stack, skin, a, b);
-            return;
-        }
-        Vec3 knee = a.lerp(b, growth);
-        Rig.bone(stack, skin, upper, a, b, side, growth);
-        Rig.bone(stack, skin, upper.lower(), knee, knee.add(c.subtract(b).scale(growth)), side, growth);
+        Rig.bone(stack, skin, Rig.Bone.RIGHT_ARM, p[RS], p[RH], side, growth[1]);
+        Rig.bone(stack, skin, Rig.Bone.LEFT_ARM, p[LS], p[LH], side, growth[2]);
+        Rig.bone(stack, skin, Rig.Bone.RIGHT_LEG, p[RP], p[RF], side, growth[3]);
+        Rig.bone(stack, skin, Rig.Bone.LEFT_LEG, p[LP], p[LF], side, growth[4]);
     }
 }

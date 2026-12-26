@@ -38,7 +38,7 @@
  "hud.thormod.part.right_arm": "right arm",
  "hud.thormod.part.arms": "both arms",
  "hud.thormod.part.left_side": "your left side",
- "hud.thormod.part.body": "your shape",
+ "hud.thormod.part.body": "your whole body",
  "hud.thormod.part.wounds": "wounds",
  "hud.thormod.part.burns": "your burns",
  "hud.thormod.part.lungs": "your lungs",
@@ -56,5 +56,16 @@
  "effect.thormod.phantom_pain": "Phantom Pain",
  "screen.thormod.settings": "God of Thunder Settings",
  "screen.thormod.parts": "Body parts vanish",
- "screen.thormod.effects": "Screen effects (blur, sway)"
+ "screen.thormod.effects": "Screen effects (blur, sway)",
+ "item.thormod.gungnir": "Gungnir",
+ "item.thormod.thunderbolt": "Thunderbolt",
+ "tooltip.thormod.gungnir.1": "Left Click: Odin's Beam",
+ "tooltip.thormod.gungnir.2": "Right Click: Throw Spear (pierces)",
+ "tooltip.thormod.gungnir.3": "Double Space: Bifrost to where you look",
+ "tooltip.thormod.gungnir.4": "Sneak + Click: normal Minecraft actions",
+ "tooltip.thormod.thunderbolt.1": "Left Click: Sky Smite where you look",
+ "tooltip.thormod.thunderbolt.2": "Right Click: Throw Bolt (explodes)",
+ "tooltip.thormod.thunderbolt.3": "Double Space: Flight (Sneak or Left Click: God Slam)",
+ "tooltip.thormod.thunderbolt.4": "Sneak + Click: normal Minecraft actions",
+ "message.thormod.bifrost.none": "The Bifrost finds nowhere safe to land there."
 }

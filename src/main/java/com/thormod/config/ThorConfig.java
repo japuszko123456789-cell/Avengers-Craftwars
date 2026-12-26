@@ -7,7 +7,7 @@ public final class ThorConfig {
     public static final ForgeConfigSpec SERVER_SPEC;
     public static final ForgeConfigSpec CLIENT_SPEC;
 
-    public static final Stats MJOLNIR;
+    public static final Stats MJOLNIR, GUNGNIR, THUNDERBOLT;
     public static final ForgeConfigSpec.BooleanValue BLOCK_DAMAGE;
     public static final ForgeConfigSpec.IntValue REGEN_SECONDS;
 
@@ -25,6 +25,12 @@ public final class ThorConfig {
         MJOLNIR = new Stats(s, "mjolnir",
                 12, 24, 10, 5.0, 8.0, 1.2,
                 60, 30, 240, 200, 1.4, 40, 1.9, 2000);
+        GUNGNIR = new Stats(s, "gungnir",
+                14, 0, 14, 2.5, 1.0, 1.2,
+                100, 30, 300, 200, 1.4, 56, 2.6, 2000);
+        THUNDERBOLT = new Stats(s, "thunderbolt",
+                16, 22, 12, 5.0, 8.0, 1.4,
+                120, 50, 240, 200, 1.4, 48, 2.4, 2000);
         BLOCK_DAMAGE = s.comment("Let impacts break weak blocks").define("blockDamage", false);
         REGEN_SECONDS = s.comment("Seconds to regrow after a lethal hit").defineInRange("regenSeconds", 20, 5, 120);
         SERVER_SPEC = s.build();

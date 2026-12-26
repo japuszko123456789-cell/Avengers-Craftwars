@@ -6,11 +6,17 @@ import com.thormod.item.ThorWeaponItem;
 import com.thormod.item.WeaponType;
 import com.thormod.network.EffectType;
 import com.thormod.network.Net;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -40,6 +46,7 @@ public final class AbilityManager {
         /** A lagging client is still on the ground at first, so landing only counts after take-off. */
         boolean leftGround;
         UUID projectile;
+        Vec3 bifrost;
         long projectileDeadline;
     }
 
@@ -74,7 +81,7 @@ public final class AbilityManager {
                 startCooldown(p, w, "charge", w.stats().chargeCooldown.get());
                 s.weapon = w;
                 s.leftGround = false;
-                setPhase(p, s, Phase.CHARGE);
+                setPhase(p, s, w == WeaponType.MJOLNIR ? Phase.CHARGE : Phase.CAST);
                 p.swing(InteractionHand.MAIN_HAND, true);
                 Net.effect(p, EffectType.CHARGE_START, w, p.position(), 0);
             }
@@ -93,6 +100,10 @@ public final class AbilityManager {
             }
             case FLIGHT -> {
                 if (p.isInWater() || p.isInLava() || p.isFallFlying() || !ready(p, w, "flight")) return;
+                if (w == WeaponType.GUNGNIR) {
+                    openBifrost(p, s);
+                    return;
+                }
                 // Set now as well as at the end, so relogging cannot skip it.
                 startCooldown(p, w, "flight", w.stats().flightCooldown.get() + w.stats().flightDuration.get());
                 s.weapon = w;
@@ -132,6 +143,10 @@ public final class AbilityManager {
         if (s.phase == Phase.NONE) return;
 
         s.age++;
+        if (s.phase == Phase.CAST || s.phase == Phase.BIFROST) {
+            tickCast(p, s);
+            return;
+        }
         if (s.phase == Phase.LANDING) {
             if (s.age >= Phase.LANDING_TICKS) setPhase(p, s, Phase.NONE);
             return;
@@ -168,6 +183,101 @@ public final class AbilityManager {
             }
             default -> { }
         }
+    }
+
+    private static void tickCast(ServerPlayer p, Session s) {
+        boolean holding = p.getMainHandItem().getItem() instanceof ThorWeaponItem i && i.type() == s.weapon;
+        if (!holding || !p.isAlive() || p.isSpectator() || p.isPassenger()) {
+            setPhase(p, s, Phase.NONE);
+            return;
+        }
+        if (s.phase == Phase.CAST) {
+            if (s.age == Phase.CAST_HIT) {
+                if (s.weapon == WeaponType.GUNGNIR) beam(p, s.weapon);
+                else smite(p, s.weapon);
+                wear(p, p.getMainHandItem(), 2);
+            }
+            if (s.age >= Phase.CAST_TICKS) setPhase(p, s, Phase.NONE);
+            return;
+        }
+        if (s.age == Phase.BIFROST_JUMP && s.bifrost != null) {
+            p.teleportTo(s.bifrost.x, s.bifrost.y, s.bifrost.z);
+            p.resetFallDistance();
+            Net.effect(p, EffectType.BIFROST, s.weapon, s.bifrost, 1);
+        }
+        if (s.age >= Phase.BIFROST_TICKS) setPhase(p, s, Phase.NONE);
+    }
+
+    /** Where the look ray ends: on the first block hit, or at full range. */
+    private static BlockHitResult aim(ServerPlayer p, double range) {
+        Vec3 eye = p.getEyePosition();
+        return p.level().clip(new ClipContext(eye, eye.add(p.getLookAngle().scale(range)),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+    }
+
+    /** Gungnir: a straight beam that goes through everything in its line and bursts at the end. */
+    private static void beam(ServerPlayer p, WeaponType w) {
+        Vec3 from = p.getEyePosition();
+        Vec3 to = aim(p, 24).getLocation();
+        for (Entity e : p.level().getEntities(p, new AABB(from, to).inflate(1.0), x -> Impacts.canHit(p, x))) {
+            AABB bounds = e.getBoundingBox().inflate(0.4);
+            if (bounds.contains(from) || bounds.clip(from, to).isPresent()) {
+                Impacts.hit(p, p, (LivingEntity) e, w.stats().chargeDamage.get(), from, w.stats().knockback.get());
+            }
+        }
+        Impacts.area(p, w, to, w.stats().chargeRadius.get(), w.stats().chargeDamage.get() * 0.5,
+                w.stats().knockback.get(), EffectType.BEAM);
+    }
+
+    /** Thunderbolt: the sky strikes whatever you are looking at. */
+    private static void smite(ServerPlayer p, WeaponType w) {
+        Vec3 from = p.getEyePosition();
+        Vec3 to = aim(p, 32).getLocation();
+        Vec3 nearest = to;
+        double best = from.distanceToSqr(to);
+        for (Entity e : p.level().getEntities(p, new AABB(from, to).inflate(1.0), x -> Impacts.canHit(p, x))) {
+            var clip = e.getBoundingBox().inflate(0.3).clip(from, to);
+            if (clip.isPresent() && from.distanceToSqr(clip.get()) < best) {
+                best = from.distanceToSqr(clip.get());
+                nearest = e.position();
+            }
+        }
+        Impacts.area(p, w, nearest, w.stats().chargeRadius.get(), w.stats().chargeDamage.get(),
+                w.stats().knockback.get(), EffectType.SMITE);
+    }
+
+    private static void openBifrost(ServerPlayer p, Session s) {
+        WeaponType w = s.weapon = WeaponType.GUNGNIR;
+        Vec3 target = landingSpot(p);
+        if (target == null) {
+            p.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.thormod.bifrost.none"), true);
+            return;
+        }
+        startCooldown(p, w, "flight", w.stats().flightCooldown.get());
+        s.bifrost = target;
+        setPhase(p, s, Phase.BIFROST);
+        Net.effect(p, EffectType.BIFROST, w, p.position(), 0);
+    }
+
+    /** A safe place to stand near where the player is looking, up to 48 blocks away. */
+    private static Vec3 landingSpot(ServerPlayer p) {
+        BlockHitResult hit = aim(p, 48);
+        BlockPos start = hit.getType() == HitResult.Type.MISS ? BlockPos.containing(hit.getLocation())
+                : hit.getBlockPos().relative(hit.getDirection());
+        var level = p.serverLevel();
+        for (int dy = 2; dy >= -40; dy--) {
+            BlockPos pos = start.offset(0, dy, 0);
+            if (level.isOutsideBuildHeight(pos) || !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)) {
+                continue;
+            }
+            BlockPos below = pos.below();
+            if (level.getBlockState(below).getCollisionShape(level, below).isEmpty()) continue;
+            if (!level.getFluidState(pos).isEmpty() || !level.getFluidState(below).isEmpty()) continue;
+            Vec3 at = Vec3.atBottomCenterOf(pos);
+            if (level.noCollision(p, p.getBoundingBox().move(at.subtract(p.position())))) return at;
+        }
+        return null;
     }
 
     private static void chargeImpact(ServerPlayer p, Session s) {
@@ -243,14 +353,16 @@ public final class AbilityManager {
     private static void startCooldown(ServerPlayer p, WeaponType w, String ability, int ticks) {
         p.getPersistentData().putLong("thormod.cd." + w.id + "." + ability,
                 p.server.overworld().getGameTime() + ticks);
-        Net.cooldown(p, ability, ticks);
+        Net.cooldown(p, w.id + "." + ability, ticks);
     }
 
     private static void syncCooldowns(ServerPlayer p) {
-        for (String ability : new String[]{"charge", "throw", "flight"}) {
-            long left = p.getPersistentData().getLong("thormod.cd.mjolnir." + ability)
-                    - p.server.overworld().getGameTime();
-            Net.cooldown(p, ability, (int) Math.max(0, left));
+        for (WeaponType w : WeaponType.values()) {
+            for (String ability : new String[]{"charge", "throw", "flight"}) {
+                long left = p.getPersistentData().getLong("thormod.cd." + w.id + "." + ability)
+                        - p.server.overworld().getGameTime();
+                Net.cooldown(p, w.id + "." + ability, (int) Math.max(0, left));
+            }
         }
     }
 
@@ -277,7 +389,7 @@ public final class AbilityManager {
     public static void onFall(LivingFallEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
             Session s = SESSIONS.get(p.getUUID());
-            if (s != null && (s.phase != Phase.NONE || s.fallGrace > 0)) event.setCanceled(true);
+            if (s != null && (s.phase != Phase.NONE && s.phase != Phase.CAST || s.fallGrace > 0)) event.setCanceled(true);
         }
     }
 

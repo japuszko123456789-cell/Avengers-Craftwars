@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="thormod"
-version="1.4.0"
+version="1.5.0"
 displayName="Thor: God of Thunder"
 description="Mjolnir with custom lightning, throws and god slams."
 

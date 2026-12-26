@@ -2,6 +2,7 @@ package com.thormod.client;
 
 import com.thormod.combat.Phase;
 import com.thormod.item.ThorWeaponItem;
+import com.thormod.item.WeaponType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -156,6 +157,24 @@ public final class Animator {
                     t.set(HEAD, -0.5F);
                 }
             }
+            case CAST -> {
+                boolean spear = a.weapon == WeaponType.GUNGNIR;
+                if (age < Phase.CAST_HIT) { // wind up: spear drawn back, bolt raised to the sky
+                    t.main(spear ? -2.5F : -3.1F, spear ? -0.4F * s : 0, 0.2F * s);
+                    t.off(spear ? -1.4F : 0.2F, 0, -0.4F * s);
+                    t.legs(-0.5F, 0.5F);
+                } else { // thrust or hurl it down at the target
+                    t.main(spear ? -1.55F : -1.35F, -0.1F * s, 0);
+                    t.off(0.6F, 0, -0.6F * s);
+                    t.legs(-0.8F, 0.6F);
+                }
+            }
+            case BIFROST -> {
+                t.main(-Mth.PI, 0, 0.1F * s);
+                t.off(-0.2F, 0, -0.9F * s);
+                t.legs(-0.2F, 0.2F);
+                t.set(HEAD, -0.7F);
+            }
             default -> idlePose(t, entity, a, s, partial);
         }
 
@@ -293,6 +312,16 @@ public final class Animator {
                 if (age < 17) set(t, -s * 0.2F, -0.3F, -0.1F, 0, -95, -s * 12);
                 else set(t, -s * 0.3F, 0.4F, 0, s * 15, 12, 0);
             }
+            case CAST -> {
+                if (a.weapon == WeaponType.GUNGNIR) {
+                    if (age < Phase.CAST_HIT) set(t, 0, 0.1F, 0.3F, 0, -35, 0);
+                    else set(t, -s * 0.3F, 0.15F, -0.45F, 0, -78, 0);
+                } else {
+                    if (age < Phase.CAST_HIT) set(t, -s * 0.25F, 0.45F, 0, 0, 10, 0);
+                    else set(t, -s * 0.3F, 0, -0.3F, 0, -70, -s * 10);
+                }
+            }
+            case BIFROST -> set(t, -s * 0.4F, 0.5F, 0, 0, 0, 0);
             default -> {
                 if (thrown < 4) {
                     set(t, 0, 0.15F, 0.2F, 0, 50, s * 15);

@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class Net {
-    private static final String VERSION = "5";
+    private static final String VERSION = "7";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ThorMod.id("main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -63,12 +63,12 @@ public final class Net {
 
     public record Cooldown(String ability, int ticks) {
         void write(FriendlyByteBuf b) {
-            b.writeUtf(ability, 16);
+            b.writeUtf(ability, 32);
             b.writeVarInt(ticks);
         }
 
         static Cooldown read(FriendlyByteBuf b) {
-            return new Cooldown(b.readUtf(16), b.readVarInt());
+            return new Cooldown(b.readUtf(32), b.readVarInt());
         }
 
         void handle(Supplier<NetworkEvent.Context> ctx) {

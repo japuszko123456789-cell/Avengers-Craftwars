@@ -31,11 +31,13 @@ public final class ClientSetup {
                 () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
                         (mc, parent) -> new SettingsScreen(parent)));
         event.enqueueWork(() -> {
-            var item = ModRegistry.MJOLNIR.get();
-            ItemProperties.register(item, ThorMod.id("thrown"), (stack, level, holder, seed) ->
-                    holder != null && ThorWeaponItem.isThrown(stack) ? 1.0F : 0.0F);
-            ItemProperties.register(item, ThorMod.id("flying"), (stack, level, holder, seed) ->
-                    holder != null && holder.getMainHandItem() == stack && Animator.gripping(holder.getId()) ? 1.0F : 0.0F);
+            for (var item : new net.minecraft.world.item.Item[]{ModRegistry.MJOLNIR.get(), ModRegistry.GUNGNIR.get(),
+                    ModRegistry.THUNDERBOLT.get()}) {
+                ItemProperties.register(item, ThorMod.id("thrown"), (stack, level, holder, seed) ->
+                        holder != null && ThorWeaponItem.isThrown(stack) ? 1.0F : 0.0F);
+                ItemProperties.register(item, ThorMod.id("flying"), (stack, level, holder, seed) ->
+                        holder != null && holder.getMainHandItem() == stack && Animator.gripping(holder.getId()) ? 1.0F : 0.0F);
+            }
         });
     }
 
@@ -67,9 +69,16 @@ public final class ClientSetup {
             var motion = e.position().subtract(e.xOld, e.yOld, e.zOld);
             if (motion.lengthSqr() > 1.0E-4) v = motion;
             pose.mulPose(Axis.YP.rotationDegrees((float) Math.toDegrees(Math.atan2(v.x, v.z))));
-            float spin = (e.tickCount + partial) * 42;
-            pose.mulPose(Axis.XP.rotationDegrees(spin));
-            pose.mulPose(Axis.YP.rotationDegrees(90));
+            if (e.weapon() == com.thormod.item.WeaponType.MJOLNIR) {
+                pose.mulPose(Axis.XP.rotationDegrees((e.tickCount + partial) * 42));
+                pose.mulPose(Axis.YP.rotationDegrees(90));
+            } else { // spears and bolts fly point first
+                float elevation = (float) Math.toDegrees(Math.atan2(v.y, Math.sqrt(v.x * v.x + v.z * v.z)));
+                pose.mulPose(Axis.XP.rotationDegrees(90 - elevation));
+                if (e.weapon() == com.thormod.item.WeaponType.THUNDERBOLT) {
+                    pose.mulPose(Axis.YP.rotationDegrees((e.tickCount + partial) * 35));
+                }
+            }
             pose.scale(1.2F, 1.2F, 1.2F);
             items.renderStatic(e.displayStack(), ItemDisplayContext.NONE, 0xF000F0, OverlayTexture.NO_OVERLAY,
                     pose, buffers, e.level(), e.getId());

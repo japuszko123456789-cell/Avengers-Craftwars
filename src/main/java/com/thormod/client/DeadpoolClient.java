@@ -7,7 +7,6 @@ import com.thormod.deadpool.Injury;
 import com.thormod.deadpool.Injury.Parts;
 import com.thormod.network.Net;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.world.entity.decoration.ArmorStand;
 import com.thormod.deadpool.DeadpoolManager;
 import com.thormod.config.ThorConfig;
 import com.thormod.registry.ModRegistry;
@@ -64,6 +63,8 @@ public final class DeadpoolClient {
         private float yaw, walk, walkOld, moving;
         private CameraType camera;
         private Ragdoll ragdoll;
+        private Vec3 origin = Vec3.ZERO;   // where the scene started
+        private CameraType beforeHead;
         private int arrowSide = -1;
         private long arrowStart;
 
@@ -95,7 +96,6 @@ public final class DeadpoolClient {
         int parts;          // a body part to draw, 0 for an arrow, -1 for a small chunk
         int color;
         Ragdoll body;       // physics for a severed part
-        boolean hidden;     // exists only to carry the camera
         Vec3 pos, old, velocity;
         float spin, oldSpin, spinSpeed, facing;
         int age, life, floatTicks;
@@ -105,7 +105,8 @@ public final class DeadpoolClient {
     private static final Map<Integer, State> STATES = new HashMap<>();
     private static final List<Debris> DEBRIS = new ArrayList<>();
     private static final ItemStack ARROW = new ItemStack(Items.ARROW);
-    private static final int FLESH = 0xB81E28, VENOM = 0x6BBF3A, GOO = 0x8B4BC0, LAVA_COLOR = 0xFF7A18;
+    private static final int GUM = 0xFF9EC0, VENOM = 0x8FE05A, GOO = 0xB070E0, LAVA_COLOR = 0xFF9A30,
+            SAND = 0xE3CF8A, SOOT = 0x555560;
 
     public record Scene(Injury kind, State state) {
         float age(float partial) {
@@ -122,16 +123,14 @@ public final class DeadpoolClient {
     }
 
     private static int colorOf(Injury kind) {
-        return kind == Injury.VENOM_LEG ? VENOM : kind == Injury.MELTED ? GOO : kind == Injury.LAVA ? LAVA_COLOR : FLESH;
-    }
-
-    public static State get(int id) {
-        return STATES.computeIfAbsent(id, k -> new State());
-    }
-
-    private static Injury injuryOf(Player p) {
-        State s = STATES.get(p.getId());
-        return s == null ? Injury.NONE : s.injury;
+        return switch (kind) {
+            case SPIDER, CAVE_SPIDER, SLIME -> VENOM;
+            case WITCH, SHULKER, ENDERMAN, ENDERMITE -> GOO;
+            case LAVA, MAGMA_CUBE -> LAVA_COLOR;
+            case HUSK -> SAND;
+            case WITHER, WITHER_SKELETON -> SOOT;
+            default -> GUM;
+        };
     }
 
     // ---- messages ----
@@ -146,14 +145,16 @@ public final class DeadpoolClient {
 
         Minecraft mc = Minecraft.getInstance();
         if (s.injury == Injury.NONE || msg.fresh()) s.ragdoll = null;
+        if (s.injury == Injury.NONE) restoreHead(mc, s);
         if (msg.fresh()) s.arrowSide = -1;
         if (s.injury == Injury.NONE) restoreCamera(mc, s);
         if (mc.level == null || !(mc.level.getEntity(msg.entityId()) instanceof Player p)) return;
-        if (before.crawls && !s.injury.crawls) p.setForcedPose(null);
+        if (before.crawls() && !s.injury.crawls()) p.setForcedPose(null);
         if (msg.fresh()) {
             s.attackerId = msg.attackerId();
             s.yaw = msg.yaw();
             s.walk = s.walkOld = s.moving = 0;
+            s.origin = p.position();
             if (p == mc.player && s.injury.scene > 20) { // watch it happen, from the side
                 if (s.camera == null) s.camera = mc.options.getCameraType();
                 mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
@@ -164,6 +165,13 @@ public final class DeadpoolClient {
         }
     }
 
+    private static void restoreHead(Minecraft mc, State s) {
+        if (s.beforeHead != null) {
+            mc.options.setCameraType(s.beforeHead);
+            s.beforeHead = null;
+        }
+    }
+
     private static void restoreCamera(Minecraft mc, State s) {
         if (s.camera != null) {
             mc.options.setCameraType(s.camera);
@@ -171,114 +179,126 @@ public final class DeadpoolClient {
         }
     }
 
-    /** Sounds and bursts timed to the scene. */
+    /** Sounds and bursts timed to the scene. The mob's own voice comes from the server. */
     private static void beat(Player p, State s, int t) {
         ClientLevel level = (ClientLevel) p.level();
         Injury kind = s.injury;
         Vec3 mid = p.position().add(0, 1.0, 0);
         int pop = kind.pop;
-        switch (kind) {
-            case HALVED -> {
-                if (t == 2) sound(p, SoundEvents.IRON_GOLEM_ATTACK, 1.6F, 0.6F);
-                if (t > 26 && t < pop && t % 5 == 0) sound(p, SoundEvents.SLIME_SQUISH, 1.0F, 0.5F + t * 0.01F);
+        switch (kind.move) {
+            case HOIST, TUG, HEAD_PULL, HEAD_THROW -> {
+                if (t > pop / 2 && t < pop && t % 5 == 0) sound(p, SoundEvents.SLIME_SQUISH, 0.7F, 0.6F + t * 0.012F);
             }
-            case ZOMBIE_BITE -> {
-                if (t == 2) sound(p, SoundEvents.ZOMBIE_AMBIENT, 1.4F, 0.8F);
-                if (t > 10 && t < pop && t % 7 == 0) {
-                    sound(p, SoundEvents.GENERIC_EAT, 1.4F, 0.6F);
-                    chunks(p, mid.add(Vec3.directionFromRotation(0, s.yaw).scale(0.6)).add(0, 0.3, 0), 5, FLESH);
+            case CHOP, COLLAR -> {
+                if (t == pop - 4 || (kind.move == Injury.Move.COLLAR && t == pop + 14)) {
+                    sound(p, SoundEvents.PLAYER_ATTACK_SWEEP, 1.4F, 0.7F);
                 }
             }
-            case HEADLESS -> {
-                if (t == 2) sound(p, SoundEvents.ENDERMAN_SCREAM, 1.2F, 0.9F);
-                if (t > 28 && t < pop && t % 5 == 0) sound(p, SoundEvents.SLIME_SQUISH, 0.9F, 0.7F);
+            case SWALLOW -> {
+                if (t % 7 == 0 && t < pop) sound(p, SoundEvents.SLIME_SQUISH, 1.2F, 0.6F);
+                if (t == pop) sound(p, SoundEvents.PLAYER_BURP, 1.4F, 0.8F);
             }
-            case BOTH_ARMS -> {
-                if (t == 2) sound(p, SoundEvents.PIGLIN_BRUTE_ANGRY, 1.3F, 0.9F);
-                if (t > 8 && t < pop - 8 && t % 9 == 0) sound(p, SoundEvents.PLAYER_HURT_DROWN, 0.8F, 1.2F);
-                if (t == pop - 4 || t == pop + 14) sound(p, SoundEvents.PLAYER_ATTACK_SWEEP, 1.4F, 0.7F);
-            }
-            case CHOPPED_ARM, WITHERED_SIDE -> {
-                if (t == 2) sound(p, kind == Injury.CHOPPED_ARM ? SoundEvents.VINDICATOR_CELEBRATE
-                        : SoundEvents.WITHER_SKELETON_AMBIENT, 1.2F, 0.8F);
-                if (t == pop - 4) sound(p, SoundEvents.PLAYER_ATTACK_SWEEP, 1.5F, 0.6F);
-            }
-            case VENOM_LEG -> {
-                if (t == 2) sound(p, SoundEvents.SPIDER_AMBIENT, 1.4F, 0.8F);
-                if (t > 14 && t % 8 == 0) chunks(p, p.position().add(0, 0.4, 0), 4, VENOM);
-            }
-            case SHOT_LEG -> {
-                if (t == 4) sound(p, SoundEvents.SKELETON_AMBIENT, 1.2F, 0.8F);
+            case SHOT -> {
                 if (t == pop - 4) sound(p, SoundEvents.ARROW_SHOOT, 1.6F, 0.7F);
-                if (t == pop) {
-                    sound(p, SoundEvents.ARROW_HIT, 1.6F, 0.7F);
-                    piece(p, 0, 0.6, new Vec3(0, 0.15, 0), 30, 0);
+                if (t == pop) sound(p, SoundEvents.ARROW_HIT, 1.6F, 0.8F);
+            }
+            case TOSS -> {
+                if (t == 4) sound(p, SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.6F, 0.6F);
+                if (t == kind.scene - 6) {
+                    sound(p, SoundEvents.PLAYER_BIG_FALL, 1.4F, 0.8F);
+                    burst(level, ParticleTypes.POOF, p.position(), 20, 0.7, 0.08);
                 }
             }
-            case MELTED, LAVA -> {
-                if (t % 6 == 0) {
-                    sound(p, kind == Injury.LAVA ? SoundEvents.LAVA_POP : SoundEvents.BREWING_STAND_BREW, 1.2F, 0.7F);
-                    chunks(p, p.position().add(0, 0.3, 0), 3, colorOf(kind));
-                }
+            case LEVITATE -> {
+                if (t % 4 == 0 && t < pop) burst(level, ParticleTypes.END_ROD, mid, 3, 0.6, 0.02);
+                if (t == pop) sound(p, SoundEvents.PLAYER_BIG_FALL, 1.4F, 0.9F);
             }
-            case BROKEN_LEGS -> {
-                if (t == 1) {
-                    sound(p, SoundEvents.BONE_BLOCK_BREAK, 1.6F, 0.7F);
-                    sound(p, SoundEvents.TURTLE_EGG_CRACK, 1.6F, 0.6F);
-                    burst(level, ParticleTypes.POOF, p.position(), 16, 0.5, 0.06);
-                }
+            case SWARM -> {
+                if (t % 6 == 0 && t < pop) sound(p, SoundEvents.SILVERFISH_STEP, 1.4F, 1.3F);
             }
-            case BLOWN_APART -> {
-                if (t == pop) {
-                    sound(p, SoundEvents.GENERIC_EXPLODE, 0.8F, 1.5F);
-                    burst(level, ParticleTypes.LARGE_SMOKE, mid, 20, 0.5, 0.08);
-                }
-            }
-            case FLATTENED -> {
-                if (t == 2) sound(p, SoundEvents.RAVAGER_ROAR, 1.3F, 1.0F);
-                if (t == 18) {
+            case SQUISH -> {
+                if (t == 19) {
                     sound(p, SoundEvents.SLIME_SQUISH, 2.0F, 0.5F);
                     burst(level, ParticleTypes.CLOUD, p.position().add(0, 0.1, 0), 40, 0.7, 0.12);
                 }
             }
-            case BURNED -> {
-                if (t % 4 == 0) burst(level, ParticleTypes.FLAME, mid, 8, 0.6, 0.02);
-                if (t == 2) sound(p, SoundEvents.PLAYER_HURT_ON_FIRE, 1.2F, 0.9F);
-            }
-            case DROWNED, SUFFOCATED -> {
-                if (t % 8 == 0) {
-                    sound(p, SoundEvents.PLAYER_HURT_DROWN, 1.0F, 0.9F);
-                    burst(level, ParticleTypes.BUBBLE_POP, mid.add(0, 0.6, 0), 6, 0.3, 0.03);
+            case MELT -> {
+                if (t % 7 == 0) {
+                    sound(p, kind == Injury.LAVA ? SoundEvents.LAVA_POP : SoundEvents.SLIME_SQUISH, 1.0F, 0.7F);
+                    chunks(p, p.position().add(0, 0.3, 0), 2, colorOf(kind));
                 }
             }
-            case FROZEN -> {
+            case FALL -> {
+                if (t == 1) {
+                    sound(p, SoundEvents.BONE_BLOCK_BREAK, 1.4F, 0.9F);
+                    burst(level, ParticleTypes.POOF, p.position(), 16, 0.5, 0.06);
+                }
+            }
+            case POP -> {
+                if (t == pop) {
+                    sound(p, SoundEvents.GENERIC_EXPLODE, 0.7F, 1.5F);
+                    burst(level, ParticleTypes.POOF, mid, 30, 0.6, 0.12);
+                }
+            }
+            case ROAST -> {
+                if (t % 4 == 0) burst(level, kind == Injury.WITHER ? ParticleTypes.SMOKE : ParticleTypes.FLAME,
+                        mid, 7, 0.6, 0.02);
+                if (t == 2) sound(p, SoundEvents.PLAYER_HURT_ON_FIRE, 1.0F, 0.9F);
+            }
+            case DROWN -> {
+                if (t % 10 == 0) burst(level, ParticleTypes.BUBBLE_POP, mid.add(0, 0.6, 0), 8, 0.3, 0.03);
+            }
+            case FREEZE -> {
                 if (t % 6 == 0) burst(level, ParticleTypes.SNOWFLAKE, mid, 8, 0.6, 0.01);
                 if (t == 30) sound(p, SoundEvents.GLASS_PLACE, 1.2F, 0.7F);
             }
-            case SHOCKED -> {
+            case ZAP -> {
                 if (t % 3 == 0) burst(level, ModRegistry.SPARK.get(), mid, 8, 0.6, 0.1);
-                if (t == 1) sound(p, ModRegistry.STRIKE.get(), 1.2F, 1.2F);
+                if (t == 1) sound(p, ModRegistry.STRIKE.get(), 1.0F, 1.2F);
             }
             default -> {
-                if (t == 2) sound(p, SoundEvents.PLAYER_ATTACK_CRIT, 1.4F, 0.6F);
+                if (t == 2) sound(p, SoundEvents.PLAYER_ATTACK_CRIT, 1.2F, 0.7F);
             }
         }
         // the moment each part comes free
-        for (int part : new int[]{Parts.HEAD, Parts.RIGHT_ARM, Parts.LEFT_ARM, Parts.RIGHT_LEG, Parts.LEFT_LEG}) {
+        if (kind.headOnly()) {
+            if (t == pop) {
+                sound(p, SoundEvents.ITEM_PICKUP, 1.6F, 0.5F);
+                leaveBody(p, s);
+            }
+            return;
+        }
+        for (int part : new int[]{Parts.RIGHT_ARM, Parts.LEFT_ARM, Parts.RIGHT_LEG, Parts.LEFT_LEG}) {
             if (!kind.lost(part) || t != Math.max(1, kind.popTick(part))) continue;
-            sound(p, SoundEvents.BONE_BLOCK_BREAK, 1.6F, 0.6F);
-            sound(p, SoundEvents.SLIME_SQUISH, 1.6F, 0.8F);
-            float[] at = Rig.attachment(Poses.get(kind, t, 0, 0, 0), s.yaw, part);
-            chunks(p, p.position().add(at[0], at[1], at[2]), 18, colorOf(kind));
-            if (kind != Injury.MELTED && kind != Injury.LAVA) {
+            sound(p, SoundEvents.ITEM_PICKUP, 1.6F, 0.6F); // a cartoon pop
+            float[] at = Rig.attachment(Poses.get(kind, t, 0, 0, 0, distance(p, s)), s.yaw, part);
+            chunks(p, p.position().add(at[0], at[1], at[2]), 8, colorOf(kind));
+            if (kind.move != Injury.Move.MELT) {
                 float[] off = pullOffset(kind, part, 1, s.yaw);
                 RandomSource r = level.random;
-                Vec3 velocity = kind == Injury.BLOWN_APART
-                        ? new Vec3(r.nextGaussian() * 0.25, 0.4 + r.nextDouble() * 0.3, r.nextGaussian() * 0.25)
+                Vec3 velocity = kind.move == Injury.Move.POP
+                        ? new Vec3(r.nextGaussian() * 0.22, 0.35 + r.nextDouble() * 0.25, r.nextGaussian() * 0.22)
                         : new Vec3(off[0] * 0.2, 0.15 + off[1] * 0.1, off[2] * 0.2);
                 sever(p, part, p.position().add(at[0] + off[0], at[1] + off[1], at[2] + off[2]), velocity);
             }
         }
+    }
+
+    private static float distance(Player p, State s) {
+        var mob = p.level().getEntity(s.attackerId);
+        return mob == null ? s.injury.reachOr(1) : (float) mob.position().subtract(s.origin).horizontalDistance();
+    }
+
+    /** The body left behind when the head goes: it flops over and fades after a few seconds. */
+    private static void leaveBody(Player p, State s) {
+        if (DEBRIS.size() >= 220) DEBRIS.remove(0);
+        Debris d = new Debris();
+        d.owner = p.getId();
+        d.parts = -2;
+        d.body = Ragdoll.body(s.origin, s.yaw, Vec3.directionFromRotation(0, s.yaw).scale(-0.05));
+        d.pos = d.old = s.origin;
+        d.life = 80;
+        DEBRIS.add(d);
     }
 
     /** How far, and which way, a part has been drawn from the body. */
@@ -286,15 +306,12 @@ public final class DeadpoolClient {
         Vec3 f = Vec3.directionFromRotation(0, yaw);              // toward the attacker
         Vec3 r = Vec3.directionFromRotation(0, yaw + 90);         // the player's right
         double side = part == Parts.LEFT_ARM || part == Parts.LEFT_LEG ? -1 : 1;
-        Vec3 v = switch (kind) {
-            case HALVED -> new Vec3(0, -0.85, 0);
-            case HEADLESS -> new Vec3(0, 0.8, 0).add(f.scale(0.1));
-            case ZOMBIE_BITE -> f.scale(0.75).add(0, 0.05, 0);
-            case VENOM_LEG -> f.scale(0.75);
-            case SHOT_LEG -> f.scale(-0.8);
-            case MELTED, LAVA -> new Vec3(0, -0.4, 0).add(r.scale(side * 0.15));
-            case BOTH_ARMS, CHOPPED_ARM, WITHERED_SIDE -> r.scale(side * 0.6).add(0, -0.15, 0);
-            default -> Vec3.ZERO;
+        Vec3 v = switch (kind.move) {
+            case HOIST -> new Vec3(0, -0.45, 0);
+            case TUG, DRAG -> f.scale(0.5);
+            case SHOT -> f.scale(-0.6);
+            case MELT -> new Vec3(0, -0.3, 0).add(r.scale(side * 0.15));
+            default -> r.scale(side * 0.45).add(0, -0.1, 0);
         };
         return new float[]{(float) v.x * pull, (float) v.y * pull, (float) v.z * pull};
     }
@@ -324,13 +341,12 @@ public final class DeadpoolClient {
         piece(p, 0, 0.6 + r.nextDouble() * 0.8,
                 new Vec3(r.nextGaussian() * 0.12, 0.12, r.nextGaussian() * 0.12), 25, 0);
         sound(p, SoundEvents.ITEM_PICKUP, 0.5F, 0.6F);
-        chunks(p, p.position().add(0, 1, 0), 3, FLESH);
+        chunks(p, p.position().add(0, 1, 0), 3, GUM);
     }
 
     private static void sever(Player p, int part, Vec3 at, Vec3 velocity) {
         int seconds = ThorConfig.PART_SECONDS.get();
-        boolean carriesCamera = part == Parts.HEAD && p == Minecraft.getInstance().player;
-        if (seconds == 0 && !carriesCamera) return;
+        if (seconds == 0) return;
         // keep the world tidy even when parts never expire
         if (DEBRIS.stream().filter(d -> d.body != null).count() >= 60) {
             DEBRIS.stream().filter(d -> d.body != null).findFirst().ifPresent(DEBRIS::remove);
@@ -339,9 +355,7 @@ public final class DeadpoolClient {
         Debris d = DEBRIS.get(DEBRIS.size() - 1);
         d.body = Ragdoll.piece(part, at, p.yBodyRot, velocity);
         d.pos = d.old = at;
-        d.hidden = seconds == 0;
         d.life = seconds >= ThorConfig.NEVER ? Integer.MAX_VALUE : seconds * 20;
-        if (carriesCamera) d.life = Math.max(d.life, get(p.getId()).total);
     }
 
     private static void piece(Player p, int parts, double height, Vec3 velocity, float spin, int floatTicks) {
@@ -386,6 +400,7 @@ public final class DeadpoolClient {
             if (s == null) continue;
             if (s.arrowSide >= 0) tickArrow(mc, p, s);
             if (s.injury == Injury.NONE) continue;
+            headView(mc, p, s);
             int t = (int) (ClientState.ticks - s.start);
             s.walkOld = s.walk;
             double dx = p.getX() - p.xOld, dz = p.getZ() - p.zOld;
@@ -401,8 +416,8 @@ public final class DeadpoolClient {
                 }
             } else {
                 if (p == mc.player) restoreCamera(mc, s);
-                if (s.injury.crawls) p.setForcedPose(Pose.SWIMMING);
-                if (s.injury.limp() && s.total - t > 25) {
+                if (s.injury.crawls()) p.setForcedPose(Pose.SWIMMING);
+                if (s.injury.limp() && s.total - t > 25 && t >= s.injury.scene) {
                     if (s.ragdoll == null) {
                         Vec3 push = Vec3.directionFromRotation(0, s.yaw).scale(-0.09);
                         s.ragdoll = Ragdoll.body(p.position(), s.yaw, push);
@@ -413,8 +428,8 @@ public final class DeadpoolClient {
                     s.ragdoll = null;
                 }
                 // the stumps drip for a while
-                if (s.injury.parts != 0 && s.progress(0) < 0.25F && t % 6 == 0) {
-                    chunks(p, p.position().add(0, s.injury.crawls ? 0.25 : 0.9, 0), 1, colorOf(s.injury));
+                if (s.injury.parts != 0 && s.progress(0) < 0.15F && t % 10 == 0) {
+                    chunks(p, p.position().add(0, s.injury.crawls() ? 0.25 : 0.9, 0), 1, colorOf(s.injury));
                 }
             }
         }
@@ -427,7 +442,6 @@ public final class DeadpoolClient {
                 else {
                     d.body.tick(mc.level);
                     d.pos = d.body.centre(1);
-                    if (d.age < 30 && d.age % 3 == 0) chunks(mc.player, d.pos, 1, FLESH);
                 }
                 continue;
             }
@@ -457,56 +471,20 @@ public final class DeadpoolClient {
                 d.spin += d.spinSpeed;
             }
         }
-        headCamera(mc);
     }
 
-    // ---- seeing from a severed head ----
-
-    private static ArmorStand headCam;
-    private static CameraType beforeHeadCam;
-
-    public static boolean seeingFromHead() {
-        return headCam != null;
-    }
-
-    private static void headCamera(Minecraft mc) {
-        State s = STATES.get(mc.player.getId());
-        Debris head = null;
-        if (s != null && s.injury == Injury.HEADLESS && !s.inScene() && s.progress(0) < 0.6F) {
-            for (Debris d : DEBRIS) {
-                if (d.body != null && d.parts == Parts.HEAD && d.owner == mc.player.getId()) head = d;
-            }
+    /** Once the head is off, the player IS the head: first person, looking back at the body. */
+    private static void headView(Minecraft mc, Player p, State s) {
+        if (p != mc.player || !s.injury.headOnly()) return;
+        int t = (int) (ClientState.ticks - s.start);
+        if (t == s.injury.pop + 12) {
+            if (s.beforeHead == null) s.beforeHead = s.camera != null ? s.camera : mc.options.getCameraType();
+            s.camera = null;
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            Vec3 back = s.origin.subtract(p.position());
+            p.setYRot((float) Math.toDegrees(Math.atan2(-back.x, back.z)));
+            p.setXRot(-8);
         }
-        if (head == null) {
-            dropHeadCamera(mc);
-            return;
-        }
-        boolean created = headCam == null || headCam.level() != mc.level;
-        if (created) headCam = new ArmorStand(mc.level, head.pos.x, head.pos.y, head.pos.z);
-        Vec3 eye = head.pos.add(0, 0.12 - headCam.getEyeHeight(), 0);
-        Vec3 before = created ? eye : headCam.position();
-        headCam.setPos(eye.x, eye.y, eye.z);
-        headCam.xo = headCam.xOld = before.x;
-        headCam.yo = headCam.yOld = before.y;
-        headCam.zo = headCam.zOld = before.z;
-        // the mouse still looks around
-        headCam.yRotO = headCam.getYRot();
-        headCam.xRotO = headCam.getXRot();
-        headCam.setYRot(mc.player.getYRot());
-        headCam.setXRot(mc.player.getXRot());
-        headCam.setYHeadRot(mc.player.getYRot());
-        headCam.yHeadRotO = headCam.yRotO;
-        if (beforeHeadCam == null) beforeHeadCam = mc.options.getCameraType();
-        mc.options.setCameraType(CameraType.FIRST_PERSON);
-        if (mc.getCameraEntity() != headCam) mc.setCameraEntity(headCam);
-    }
-
-    private static void dropHeadCamera(Minecraft mc) {
-        if (headCam == null) return;
-        headCam = null;
-        if (mc.player != null) mc.setCameraEntity(mc.player);
-        if (beforeHeadCam != null) mc.options.setCameraType(beforeHeadCam);
-        beforeHeadCam = null;
     }
 
     // ---- arrow in the head ----
@@ -532,7 +510,7 @@ public final class DeadpoolClient {
         if (t == DeadpoolManager.DAZED_TICKS + 8) sound(p, SoundEvents.SLIME_SQUISH, 1.2F, 0.6F);
         if (t == DeadpoolManager.DAZED_TICKS + 22) {
             sound(p, SoundEvents.ARROW_HIT, 1.2F, 1.4F);
-            chunks(p, p.position().add(0, p.getEyeHeight(), 0), 12, FLESH);
+            chunks(p, p.position().add(0, p.getEyeHeight(), 0), 12, GUM);
             piece(p, 0, p.getEyeHeight(), new Vec3(0, 0.1, 0), 30, 0);
         }
     }
@@ -552,20 +530,15 @@ public final class DeadpoolClient {
         p.headTurn = sway * 0.35F * dazed;
         p.rax = (-0.5F - sway * 0.4F) * dazed;
         p.lax = (-1.9F + sway2 * 0.3F) * dazed;
-        p.lel = -1.6F * dazed;
         p.raz = 0.45F * dazed;
         p.rlx = sway * 0.35F * dazed;
         p.llx = -sway * 0.35F * dazed;
-        p.rkn = 0.3F;
-        p.lkn = 0.3F;
         p.hip = 0.66F;
         float k = reach * (1 - done);
         switch (side) {
             case 0 -> { // front: both hands to the shaft, head snaps back
                 p.rax += (-2.0F - 0.3F * pull + 0.9F * pull) * k;
                 p.lax += (-2.0F + 0.6F * pull) * k;
-                p.rel += (-0.9F * (1 - pull)) * k;
-                p.lel += (-0.9F * (1 - pull)) * k;
                 p.raz -= 0.35F * k;
                 p.laz += 0.35F * k;
                 p.head -= 0.45F * pull * k;
@@ -575,7 +548,6 @@ public final class DeadpoolClient {
                 p.pitch += 14 * k;
                 p.head += 0.6F * k;
                 p.rax += (-3.45F + 0.8F * pull) * k;
-                p.rel += (-1.7F * (1 - pull)) * k;
                 p.raz -= 0.25F * k;
                 p.lax += -0.6F * k;
             }
@@ -583,13 +555,11 @@ public final class DeadpoolClient {
                 p.roll -= 20 * k;
                 p.lax += (-2.6F + 0.9F * pull) * k;
                 p.laz -= (0.55F + 0.9F * pull) * k;
-                p.lel += -1.3F * (1 - pull) * k;
             }
             default -> {
                 p.roll += 20 * k;
                 p.rax += (-2.6F + 0.9F * pull) * k;
                 p.raz += (0.55F + 0.9F * pull) * k;
-                p.rel += -1.3F * (1 - pull) * k;
             }
         }
         return p;
@@ -632,11 +602,11 @@ public final class DeadpoolClient {
             input.jumping = false;
             return;
         }
-        float speed = s.inScene() || s.injury.limp() ? 0 : s.injury.moveSpeed;
+        float speed = s.inScene() ? 0 : s.injury.moveSpeed();
         input.forwardImpulse *= speed;
         input.leftImpulse *= speed;
         input.shiftKeyDown = false;
-        if (s.inScene() || s.injury.crawls || s.injury == Injury.FLATTENED || s.injury.lost(Parts.LEGS)) {
+        if (s.inScene() || s.injury.crawls() || s.injury.move == Injury.Move.SQUISH || s.injury.lost(Parts.LEGS)) {
             input.jumping = false;
         }
     }
@@ -644,10 +614,10 @@ public final class DeadpoolClient {
     private static boolean handBusy(Player player, InteractionHand hand) {
         State s = STATES.get(player.getId());
         if (s == null) return false;
-        if (s.arrowed() || (player == Minecraft.getInstance().player && seeingFromHead())) return true;
+        if (s.arrowed()) return true;
         if (s.injury == Injury.NONE) return false;
         boolean right = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
-        return s.inScene() || s.injury == Injury.FLATTENED
+        return s.inScene() || s.injury.move == Injury.Move.SQUISH
                 || s.injury.lost(right ? Parts.RIGHT_ARM : Parts.LEFT_ARM);
     }
 
@@ -706,60 +676,82 @@ public final class DeadpoolClient {
         // ease from the scene's direction to the player's own
         float yaw = Mth.rotLerp(Poses.ease(kind.scene, kind.scene + 15, age), s.yaw, facing);
         float walk = Mth.lerp(partial, s.walkOld, s.walk);
-        Rig.Pose pose = Poses.get(kind, age, walk, s.moving, grown);
-
-        float[] growth = {1, 1, 1, 1, 1};
-        int[] parts = {Parts.HEAD, Parts.RIGHT_ARM, Parts.LEFT_ARM, Parts.RIGHT_LEG, Parts.LEFT_LEG};
-        for (int i = 0; i < 5; i++) {
-            if (kind.lost(parts[i]) && age >= kind.popTick(parts[i])) growth[i] = age < kind.scene ? 0 : grown;
-        }
-
         PoseStack stack = event.getPoseStack();
         MultiBufferSource buffers = event.getMultiBufferSource();
         int light = event.getPackedLight();
         Rig.Skin skin = skin(p, buffers, light);
         float heal = s.progress(partial);
-        if (kind == Injury.BURNED) {
-            skin.r = skin.g = skin.b = Mth.lerp(heal, age < 20 ? 0.6F : 0.22F, 1);
-        } else if (kind == Injury.FROZEN) {
+        if (kind.move == Injury.Move.ROAST) {
+            skin.r = skin.g = skin.b = Mth.lerp(heal, age < 20 ? 0.65F : 0.35F, 1);
+        } else if (kind.move == Injury.Move.FREEZE) {
             skin.r = Mth.lerp(heal, 0.55F, 1);
             skin.g = Mth.lerp(heal, 0.8F, 1);
-        } else if (kind == Injury.DROWNED || kind == Injury.SUFFOCATED) {
-            skin.r = skin.g = Mth.lerp(heal, 0.7F, 1);
+        } else if (kind.move == Injury.Move.DROWN) {
+            skin.r = skin.g = Mth.lerp(heal, 0.75F, 1);
         }
 
+        if (kind.headOnly() && age >= kind.pop) {
+            renderFromHead(stack, skin, p, s, partial);
+            return;
+        }
+
+        Rig.Pose pose = Poses.get(kind, age, walk, s.moving, grown, distance(p, s));
+        float[] growth = {1, 1, 1, 1, 1};
+        int[] parts = {Parts.RIGHT_ARM, Parts.LEFT_ARM, Parts.RIGHT_LEG, Parts.LEFT_LEG};
+        for (int i = 0; i < 4; i++) {
+            if (!kind.headOnly() && kind.lost(parts[i]) && age >= kind.popTick(parts[i])) {
+                growth[i + 1] = age < kind.scene ? 0 : grown;
+            }
+        }
         if (s.ragdoll != null) {
-            Vec3 origin = p.getPosition(partial);
-            s.ragdoll.drawBody(stack, skin, growth, origin, partial);
+            s.ragdoll.drawBody(stack, skin, growth, p.getPosition(partial), partial);
             return;
         }
         if (kind.limp() && age >= kind.scene && s.total - age <= 25) { // picking yourself up
             pose = Rig.Pose.mix(pose, new Rig.Pose(), Poses.ease(s.total - 25, s.total, age));
         }
+
         stack.pushPose();
-        if (kind == Injury.FLATTENED && age >= 18) {
-            float back = Injury.growth(s.progress(partial));
+        if (kind.move == Injury.Move.SQUISH && age >= 19) {
+            float back = grown;
             stack.scale(1.6F - 0.6F * back, 0.15F + 0.85F * back, 1.6F - 0.6F * back);
         }
-        // Parts being dragged away, still joined by strands.
-        for (int i = 0; i < 5; i++) {
+        if (kind.headOnly()) { // the head stretches away from the shoulders before it pops off
+            float pull = Poses.ease(kind.pop * 0.6F, kind.pop, age);
+            if (pull > 0) {
+                float[] from = Rig.attachment(pose, yaw, Parts.HEAD);
+                float[] to = {from[0], from[1] + 0.35F * pull, from[2]};
+                Rig.strands(stack, buffers, from, to, pull, -1, colorOf(kind), light, p.getId());
+                growth[0] = 0;
+                stack.pushPose();
+                stack.translate(to[0], to[1] + 0.22F, to[2]);
+                stack.mulPose(Axis.YP.rotationDegrees(-yaw));
+                Rig.drawPiece(stack, skin, Parts.HEAD);
+                stack.popPose();
+            }
+        }
+        // Parts being dragged away, still joined by the stretch.
+        for (int i = 0; i < 4; i++) {
             int part = parts[i];
             int pop = kind.popTick(part);
-            if (!kind.lost(part) || kind == Injury.BLOWN_APART || age >= pop + 14) continue;
-            float pull = Poses.ease(pop * 0.45F, pop, age);
+            if (kind.headOnly() || !kind.lost(part) || kind.move == Injury.Move.POP || age >= pop + 10) continue;
+            float pull = Poses.ease(pop * 0.55F, pop, age);
             if (pull <= 0) continue;
             float[] from = Rig.attachment(pose, yaw, part);
             float[] off = pullOffset(kind, part, pull, yaw);
             float[] to = {from[0] + off[0], from[1] + off[1], from[2] + off[2]};
             Rig.strands(stack, buffers, from, to, pull, age - pop, colorOf(kind), light, p.getId() * 31 + part);
             if (age < pop) { // still hanging on: draw it out there, and hide it on the body
-                growth[i] = 0;
+                growth[i + 1] = 0;
                 stack.pushPose();
-                stack.translate(to[0], to[1] - (part == Parts.HEAD ? -0.2F : 0.35F), to[2]);
+                stack.translate(to[0], to[1], to[2]);
                 stack.mulPose(Axis.YP.rotationDegrees(-yaw));
-                if (kind == Injury.ZOMBIE_BITE || kind == Injury.VENOM_LEG || kind == Injury.SHOT_LEG) {
-                    stack.translate(0, 0.3F, 0);
-                    stack.mulPose(Axis.XP.rotationDegrees(-80));
+                boolean arm = i < 2;
+                if (arm && kind.move != Injury.Move.MELT && kind.move != Injury.Move.SHOT) {
+                    stack.mulPose(Axis.XP.rotationDegrees(-90)); // held out level
+                    stack.translate(0, -0.25F, 0);
+                } else {
+                    stack.translate(0, -0.33F, 0);
                 }
                 Rig.drawPiece(stack, skin, part);
                 stack.popPose();
@@ -767,6 +759,47 @@ public final class DeadpoolClient {
         }
         Rig.draw(stack, skin, pose, yaw, growth);
         stack.popPose();
+    }
+
+    /** Head only: it flies to where it lands, then a new body grows out of it and stands up. */
+    private static void renderFromHead(PoseStack stack, Rig.Skin skin, AbstractClientPlayer p, State s,
+                                       float partial) {
+        float since = s.age(partial) - s.injury.pop;
+        float grow = s.progress(partial);
+        Vec3 here = p.getPosition(partial);
+        float yaw = s.inScene() ? s.yaw : Mth.rotLerp(partial, p.yBodyRotO, p.yBodyRot);
+        Vec3 front = Vec3.directionFromRotation(0, yaw);
+        Vec3 back = front.scale(-1);
+        Vec3 side = Vec3.directionFromRotation(0, yaw - 90); // the player's left
+        float stand = Poses.ease(0.85F, 1, grow);
+
+        Vec3 neck = new Vec3(0, Mth.lerp(stand, 0.02F, 1.4F), 0);
+        if (since < 12) { // the throw: an arc from the old shoulders to here
+            float k = since / 12F;
+            neck = s.origin.add(0, 1.6, 0).subtract(here).scale(1 - k).add(0, Mth.sin(k * Mth.PI) * 1.3 + 0.02, 0);
+        }
+        Vec3 up = since < 12
+                ? new Vec3(Mth.sin(since * 0.5F) * 0.46, Mth.cos(since * 0.5F) * 0.46, 0) : new Vec3(0, 0.46, 0);
+        Rig.bone(stack, skin, Rig.Bone.HEAD, neck, neck.add(up), side, 1);
+        if (since < 12) return;
+
+        float torso = Poses.ease(0.05F, 0.4F, grow);
+        float arms = Poses.ease(0.3F, 0.65F, grow);
+        float legs = Poses.ease(0.55F, 0.85F, grow);
+        Vec3 down = new Vec3(0, -1, 0);
+        Vec3 spine = back.scale(1 - stand).add(down.scale(stand)).normalize();
+        Vec3 hip = neck.add(spine.scale(0.68 * torso));
+        Rig.bone(stack, skin, Rig.Bone.TORSO, neck, neck.add(spine.scale(0.68)), side, torso);
+        Vec3 shoulder = neck.add(spine.scale(0.06));
+        for (int k = -1; k <= 1; k += 2) { // -1 right, 1 left
+            Vec3 arm = shoulder.add(side.scale(0.34 * k));
+            Vec3 armWay = back.add(side.scale(0.35 * k)).scale(1 - stand).add(down.scale(stand)).normalize();
+            Rig.bone(stack, skin, k < 0 ? Rig.Bone.RIGHT_ARM : Rig.Bone.LEFT_ARM, arm,
+                    arm.add(armWay.scale(0.66)), side, arms);
+            Vec3 leg = hip.add(side.scale(0.12 * k));
+            Rig.bone(stack, skin, k < 0 ? Rig.Bone.RIGHT_LEG : Rig.Bone.LEFT_LEG, leg,
+                    leg.add(spine.scale(0.7)), side, legs);
+        }
     }
 
     // ---- severed pieces ----
@@ -785,12 +818,15 @@ public final class DeadpoolClient {
             Vec3 at = d.old.lerp(d.pos, partial);
             int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(at.x, at.y + 0.2, at.z));
             if (d.body != null) {
-                boolean wearingIt = seeingFromHead() && d.parts == Parts.HEAD && d.owner == mc.player.getId();
-                if (!d.hidden && !wearingIt
-                        && mc.level.getEntity(d.owner) instanceof AbstractClientPlayer owner) {
+                if (mc.level.getEntity(d.owner) instanceof AbstractClientPlayer owner) {
                     pose.pushPose();
                     pose.translate(-eye.x, -eye.y, -eye.z);
-                    d.body.drawPiece(pose, skin(owner, buffers, light), d.parts, Vec3.ZERO, partial);
+                    Rig.Skin worn = skin(owner, buffers, light);
+                    if (d.parts == -2) {
+                        d.body.drawBody(pose, worn, new float[]{0, 1, 1, 1, 1}, Vec3.ZERO, partial);
+                    } else {
+                        d.body.drawPiece(pose, worn, d.parts, Vec3.ZERO, partial);
+                    }
                     pose.popPose();
                 }
                 continue;
@@ -814,10 +850,10 @@ public final class DeadpoolClient {
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        STATES.values().forEach(s -> restoreCamera(Minecraft.getInstance(), s));
-        if (beforeHeadCam != null) Minecraft.getInstance().options.setCameraType(beforeHeadCam);
-        beforeHeadCam = null;
-        headCam = null;
+        STATES.values().forEach(s -> {
+            restoreCamera(Minecraft.getInstance(), s);
+            restoreHead(Minecraft.getInstance(), s);
+        });
         STATES.clear();
         DEBRIS.clear();
     }

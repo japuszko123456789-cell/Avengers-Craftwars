@@ -152,6 +152,10 @@ public final class ClientEvents {
                 p.setDeltaMovement(aim.x * 0.9, -2.2 - (w.power - 1), aim.z * 0.9);
             }
             case LANDING -> p.setDeltaMovement(v.x * 0.2, v.y, v.z * 0.2);
+            case CAST -> p.setDeltaMovement(v.x * 0.6, v.y, v.z * 0.6);
+            case BIFROST -> {
+                if (age < Phase.BIFROST_JUMP) p.setDeltaMovement(0, Math.min(v.y, 0), 0);
+            }
             default -> { }
         }
     }

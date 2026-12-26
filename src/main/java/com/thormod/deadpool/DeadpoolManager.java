@@ -5,6 +5,10 @@ import com.thormod.combat.AbilityManager;
 import com.thormod.config.ThorConfig;
 import com.thormod.network.Net;
 import net.minecraft.nbt.CompoundTag;
+import java.util.Locale;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffect;
@@ -27,17 +31,6 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraft.world.entity.monster.AbstractSkeleton;
-import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.EnderMan;
-import net.minecraft.world.entity.monster.Ravager;
-import net.minecraft.world.entity.monster.Spider;
-import net.minecraft.world.entity.monster.Vindicator;
-import net.minecraft.world.entity.monster.Witch;
-import net.minecraft.world.entity.monster.WitherSkeleton;
-import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -56,6 +49,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class DeadpoolManager {
     private static final String POWERS = "thormod.deadpool";
     private static final String INJURY = "thormod.injury";
+    private static final String SCENE_YAW = "thormod.sceneYaw";
     private static final String LEFT = "thormod.injuryLeft";
     private static final String TOTAL = "thormod.injuryTotal";
 
@@ -122,20 +116,24 @@ public final class DeadpoolManager {
             Vec3 anchor = null;
             if (kind.reach > 0) {
                 Vec3 spot = p.position().add(Vec3.directionFromRotation(0, yaw).scale(kind.reach));
+                if (kind == Injury.PHANTOM) spot = spot.add(0, 2.1, 0);
+                if (kind == Injury.VEX) spot = spot.add(0, 0.6, 0);
                 if (p.level().noCollision(mob, mob.getBoundingBox().move(spot.subtract(mob.position())))) anchor = spot;
                 else anchor = mob.position();
             }
             ACTORS.put(p.getUUID(), new Actor(mob.getUUID(), anchor, yaw + 180));
+            mob.playAmbientSound();
         }
+        data.putFloat(SCENE_YAW, yaw);
         sync(p, true, attackerId, yaw);
         ail(p, ModRegistry.PAIN.get(), kind.scene + 100);
-        if (kind == Injury.HEADLESS || kind == Injury.FLATTENED || kind == Injury.SHOCKED
-                || kind == Injury.KNOCKED_OUT || kind == Injury.BLOWN_APART) {
-            ail(p, ModRegistry.DIZZY.get(), kind.scene + 160);
+        Injury.Move move = kind.move;
+        if (kind.headOnly() || move == Injury.Move.SQUISH || move == Injury.Move.ZAP || move == Injury.Move.DIZZY
+                || move == Injury.Move.KNOCK || move == Injury.Move.POP || move == Injury.Move.TOSS) {
+            ail(p, ModRegistry.DIZZY.get(), kind.scene + 100);
         }
-        if (kind == Injury.DROWNED || kind == Injury.SUFFOCATED || kind == Injury.STARVED
-                || kind == Injury.SHOCKED || kind == Injury.KNOCKED_OUT) {
-            ail(p, ModRegistry.BLURRED.get(), kind.scene + 120);
+        if (move == Injury.Move.DROWN || move == Injury.Move.ZAP || move == Injury.Move.DIZZY) {
+            ail(p, ModRegistry.BLURRED.get(), kind.scene + 100);
         }
     }
 
@@ -166,10 +164,11 @@ public final class DeadpoolManager {
             return false;
         }
         Vec3 motion = arrow.getDeltaMovement();
-        Vec3 from = arrow.position().subtract(motion);
-        Vec3 hit = p.getBoundingBox().inflate(0.3).clip(from, arrow.position().add(motion.scale(2)))
-                .orElse(arrow.position());
-        if (hit.y < p.getEyeY() - 0.25) return false;
+        // Only the middle of the head counts, so grazes and body hits are ordinary arrows.
+        Vec3 centre = new Vec3(p.getX(), p.getEyeY() + 0.02, p.getZ());
+        AABB core = new AABB(centre, centre).inflate(0.13);
+        Vec3 from = arrow.position().subtract(motion.scale(0.5));
+        if (core.clip(from, arrow.position().add(motion.scale(1.5))).isEmpty()) return false;
         Vec3 toward = motion.scale(-1); // where it came from
         double angle = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-toward.x, toward.z)) - p.getYHeadRot());
         // 0 front, 1 back, 2 left, 3 right
@@ -214,33 +213,44 @@ public final class DeadpoolManager {
     }
 
     private static Injury classify(DamageSource source) {
-        if (source.is(DamageTypeTags.IS_FALL)) return Injury.BROKEN_LEGS;
-        if (source.is(DamageTypes.LAVA)) return Injury.LAVA;
-        if (source.is(DamageTypeTags.IS_DROWNING)) return Injury.DROWNED;
-        if (source.is(DamageTypeTags.IS_FREEZING)) return Injury.FROZEN;
-        if (source.is(DamageTypeTags.IS_LIGHTNING)) return Injury.SHOCKED;
-        if (source.is(DamageTypeTags.IS_FIRE)) return Injury.BURNED;
-        if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING)) return Injury.SUFFOCATED;
-        if (source.is(DamageTypes.STARVE)) return Injury.STARVED;
-        if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH)) return Injury.PRICKLED;
+        if (source.is(DamageTypeTags.IS_FALL) && source.getEntity() == null) return Injury.FALL;
         Entity e = source.getEntity();
-        if (e instanceof IronGolem) return Injury.HALVED;
-        if (e instanceof WitherSkeleton) return Injury.WITHERED_SIDE; // before the generic skeleton
-        if (e instanceof AbstractSkeleton) return Injury.SHOT_LEG;
-        if (e instanceof Zombie) return Injury.ZOMBIE_BITE;
-        if (e instanceof Creeper || source.is(DamageTypeTags.IS_EXPLOSION)) return Injury.BLOWN_APART;
-        if (e instanceof Spider) return Injury.VENOM_LEG;
-        if (e instanceof EnderMan) return Injury.HEADLESS;
-        if (e instanceof Witch) return Injury.MELTED;
-        if (e instanceof Vindicator) return Injury.CHOPPED_ARM;
-        if (e instanceof PiglinBrute) return Injury.BOTH_ARMS;
-        if (e instanceof Ravager) return Injury.FLATTENED;
-        return Injury.KNOCKED_OUT;
+        if (e != null) {
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
+            if (id.getNamespace().equals("minecraft")) {
+                for (Injury kind : Injury.values()) {
+                    if (kind.name().toLowerCase(Locale.ROOT).equals(id.getPath())) return kind;
+                }
+            }
+        }
+        if (source.is(DamageTypeTags.IS_EXPLOSION)) return Injury.EXPLOSION;
+        if (source.is(DamageTypes.LAVA)) return Injury.LAVA;
+        if (source.is(DamageTypeTags.IS_DROWNING)) return Injury.DROWNING;
+        if (source.is(DamageTypeTags.IS_FREEZING)) return Injury.FREEZING;
+        if (source.is(DamageTypeTags.IS_LIGHTNING)) return Injury.LIGHTNING;
+        if (source.is(DamageTypeTags.IS_FIRE)) return Injury.FIRE;
+        if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING)) return Injury.SUFFOCATION;
+        if (source.is(DamageTypes.STARVE)) return Injury.STARVING;
+        if (source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH)) return Injury.CACTUS;
+        return Injury.OTHER;
+    }
+
+    /** A thrown or spat-out head lands a couple of blocks away, so the player goes with it. */
+    private static void throwHead(ServerPlayer p) {
+        Vec3 away = Vec3.directionFromRotation(0, p.getPersistentData().getFloat(SCENE_YAW));
+        Vec3 side = new Vec3(-away.z, 0, away.x);
+        for (Vec3 offset : new Vec3[]{away.scale(-2.2), side.scale(2), side.scale(-2)}) {
+            if (p.level().noCollision(p, p.getBoundingBox().move(offset))
+                    && !p.level().noCollision(p, p.getBoundingBox().move(offset).move(0, -1.2, 0))) {
+                p.teleportTo(p.getX() + offset.x, p.getY(), p.getZ() + offset.z);
+                return;
+            }
+        }
     }
 
     private static void heal(ServerPlayer p) {
         CompoundTag data = p.getPersistentData();
-        if (injury(p).crawls) p.setForcedPose(null);
+        if (injury(p).crawls()) p.setForcedPose(null);
         if (injury(p) != Injury.NONE) {
             p.removeEffect(ModRegistry.PAIN.get());
             p.removeEffect(ModRegistry.DIZZY.get());
@@ -282,11 +292,12 @@ public final class DeadpoolManager {
             p.getPersistentData().putInt(LEFT, left);
             int age = p.getPersistentData().getInt(TOTAL) - left;
             holdActor(p, age, kind);
+            if (kind.headOnly() && age == kind.pop) throwHead(p);
             // The cause may still be around you, so it cannot build up again.
             p.clearFire();
             p.setAirSupply(p.getMaxAirSupply());
             p.setTicksFrozen(0);
-            if (kind.crawls && age >= kind.scene) {
+            if (kind.crawls() && age >= kind.scene) {
                 p.setForcedPose(Pose.SWIMMING);
                 p.setSprinting(false);
             }
@@ -315,7 +326,7 @@ public final class DeadpoolManager {
         Injury kind = injury(p);
         if (kind == Injury.NONE) return false;
         CompoundTag data = p.getPersistentData();
-        if (data.getInt(TOTAL) - data.getInt(LEFT) < kind.scene || kind == Injury.FLATTENED) return true;
+        if (data.getInt(TOTAL) - data.getInt(LEFT) < kind.scene || kind.move == Injury.Move.SQUISH) return true;
         boolean right = (hand == InteractionHand.MAIN_HAND) == (p.getMainArm() == HumanoidArm.RIGHT);
         return kind.lost(right ? Injury.Parts.RIGHT_ARM : Injury.Parts.LEFT_ARM);
     }

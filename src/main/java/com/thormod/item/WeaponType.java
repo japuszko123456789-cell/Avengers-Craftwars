@@ -3,7 +3,9 @@ package com.thormod.item;
 import com.thormod.config.ThorConfig;
 
 public enum WeaponType {
-    MJOLNIR("mjolnir", 0x3C78FF, 1.0F);
+    MJOLNIR("mjolnir", 0x3C78FF, 1.0F),
+    GUNGNIR("gungnir", 0xFFB52E, 1.0F),
+    THUNDERBOLT("thunderbolt", 0xFFE24A, 1.15F);
 
     public final String id;
     /** Outer glow colour of this weapon's lightning. */
@@ -18,7 +20,11 @@ public enum WeaponType {
     }
 
     public ThorConfig.Stats stats() {
-        return ThorConfig.MJOLNIR;
+        return switch (this) {
+            case MJOLNIR -> ThorConfig.MJOLNIR;
+            case GUNGNIR -> ThorConfig.GUNGNIR;
+            case THUNDERBOLT -> ThorConfig.THUNDERBOLT;
+        };
     }
 
     public static WeaponType byOrdinal(int i) {

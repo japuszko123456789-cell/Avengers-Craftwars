@@ -4,181 +4,194 @@ import com.thormod.deadpool.Injury;
 import com.thormod.deadpool.Injury.Parts;
 import net.minecraft.util.Mth;
 
-/** Keyframed animations for the maimed player: the opening scene, then living with the injury. */
+/** Keyframed animations for the six-part body: the opening scene, then living with the injury. */
 public final class Poses {
+    // The iron golem's shoulders and arm length in blocks, so its hands really are on the player.
+    private static final float GOLEM_SHOULDER = 1.94F, GOLEM_ARM = 1.68F;
 
     static float ease(float a, float b, float t) {
         float k = Mth.clamp((t - a) / (b - a), 0, 1);
         return k * k * (3 - 2 * k);
     }
 
-    /**
-     * @param age     ticks since the lethal hit
-     * @param walk    distance walked, drives the crawl cycle
-     * @param moving  0..1
-     * @param growth  0..1 regrowth of the lost parts
-     */
-    public static Rig.Pose get(Injury kind, float age, float walk, float moving, float growth) {
-        if (age < kind.scene) return scene(kind, age);
-        Rig.Pose after = after(kind, age - kind.scene, walk, moving, growth);
-        float blend = ease(0, 12, age - kind.scene);
-        return blend >= 1 ? after : Rig.Pose.mix(scene(kind, kind.scene), after, blend);
+    /** How far the golem has swung its arms up from hanging, in radians. */
+    static float golemArm(float t, int pop) {
+        return 1.15F * ease(2, 14, t) + 0.75F * ease(18, 34, t) - 1.0F * ease(pop + 4, pop + 14, t);
     }
 
-    private static Rig.Pose scene(Injury kind, float t) {
+    /** @param distance horizontal distance to the attacker, used where its hands hold the player */
+    public static Rig.Pose get(Injury kind, float age, float walk, float moving, float growth, float distance) {
+        if (age < kind.scene) return scene(kind, age, distance);
+        Rig.Pose after = after(kind, age - kind.scene, walk, moving, growth);
+        float blend = ease(0, 12, age - kind.scene);
+        return blend >= 1 ? after : Rig.Pose.mix(scene(kind, kind.scene, distance), after, blend);
+    }
+
+    private static Rig.Pose scene(Injury kind, float t, float distance) {
         Rig.Pose p = new Rig.Pose();
-        float shake = Mth.sin(t * 2.3F);
-        float fight = Mth.sin(t * 0.9F);
+        float wriggle = Mth.sin(t * 0.55F);
         float grabbed = ease(2, 12, t);
         float pulled = ease(kind.pop * 0.45F, Math.max(1, kind.pop), t);
         float freed = ease(kind.pop, kind.pop + 10, t);
-        switch (kind) {
-            case HALVED -> { // hoisted overhead by the chest while the legs stay put
-                p.hip = 0.7F + 1.0F * ease(8, 24, t) + 0.25F * pulled - 1.5F * freed;
-                p.pitch = -8 * grabbed + 100 * freed;
-                p.spine = -0.25F * pulled;
-                p.head = -0.5F * grabbed + shake * 0.12F * pulled;
-                p.rax = -0.4F + fight * 0.9F; p.lax = -0.4F - fight * 0.9F;
-                p.raz = 0.9F; p.laz = -0.9F; p.rel = -0.5F; p.lel = -0.5F;
-                p.rlx = fight * 0.5F * (1 - pulled); p.llx = -p.rlx;
-                p.rkn = 0.5F * (1 - pulled); p.lkn = 0.5F * (1 - pulled);
-            }
-            case ZOMBIE_BITE -> { // arm held out and chewed, body hauled back against it
-                p.spine = 0.2F * grabbed - 0.5F * pulled;
-                p.rax = -1.5F * grabbed + shake * 0.12F * grabbed;
-                p.rel = -0.2F; p.raz = 0.05F;
-                p.lax = -0.9F * grabbed + fight * 0.6F; p.lel = -0.9F;
-                p.head = 0.25F * grabbed - 0.6F * pulled + shake * 0.1F;
-                p.headTurn = 0.4F * grabbed + fight * 0.2F;
-                p.rlx = -0.35F * grabbed; p.llx = 0.45F * grabbed; p.lkn = 0.5F * grabbed;
-                p.pitch = -14 * pulled - 20 * freed;
-                p.hip = 0.7F - 0.45F * freed;
-            }
-            case HEADLESS -> { // lifted by the head, legs dangling
-                p.hip = 0.7F + 0.75F * ease(10, 34, t) - 1.3F * freed;
-                p.head = -0.15F + shake * 0.08F;
-                p.rax = -2.7F * grabbed + fight * 0.2F; p.lax = -2.7F * grabbed - fight * 0.2F;
-                p.rel = -1.1F * grabbed; p.lel = -1.1F * grabbed;
-                p.raz = -0.2F; p.laz = 0.2F;
-                p.rlx = fight * 0.6F; p.llx = -fight * 0.6F;
-                p.rkn = 0.6F + shake * 0.3F; p.lkn = 0.6F - shake * 0.3F;
-            }
-            case BOTH_ARMS -> { // choked off the ground with one hand, then the axe
-                p.hip = 0.7F + 0.6F * ease(4, 18, t) - 0.95F * ease(kind.scene - 14, kind.scene - 2, t);
-                p.head = -0.4F * grabbed + shake * 0.08F;
-                p.spine = 0.1F * fight;
-                float free = ease(30, 40, t); // hands tear at the grip until the axe swings
-                p.rax = Mth.lerp(free, -2.2F * grabbed + shake * 0.15F, -0.6F);
-                p.lax = Mth.lerp(free, -2.2F * grabbed - shake * 0.15F, -0.6F);
-                p.rel = -1.4F * (1 - free); p.lel = -1.4F * (1 - free);
-                p.raz = 0.9F * free; p.laz = -0.9F * free;
-                p.rlx = fight * 0.9F; p.llx = -fight * 0.9F;
-                p.rkn = 0.8F + fight * 0.5F; p.lkn = 0.8F - fight * 0.5F;
-                float hit = ease(kind.pop, kind.pop + 3, t) - ease(kind.pop + 3, kind.pop + 9, t)
-                        + ease(kind.pop + 18, kind.pop + 21, t) - ease(kind.pop + 21, kind.pop + 27, t);
-                p.roll = hit * 14;
-            }
-            case CHOPPED_ARM -> { // forced to the knees, arm stretched out
-                p.hip = 0.7F - 0.35F * grabbed;
-                p.rlx = -1.3F * grabbed; p.rkn = 1.6F * grabbed; p.llx = 0.1F; p.lkn = 1.5F * grabbed;
-                p.raz = 1.5F * grabbed; p.rax = -0.2F;
-                p.lax = -0.8F * grabbed; p.lel = -0.8F;
-                p.head = 0.4F * grabbed; p.headTurn = -0.7F * grabbed;
-                p.roll = -12 * freed + shake * 2 * grabbed * (1 - freed);
-            }
-            case WITHERED_SIDE -> {
-                p.spine = 0.15F * grabbed;
-                p.hip = 0.7F - 0.45F * freed;
-                p.laz = -1.6F * grabbed; p.lax = -0.2F;
-                p.rax = -1.8F * grabbed; p.rel = -1.2F * grabbed;
+        switch (kind.move) {
+            case HOIST -> { // carried in both golem hands while the legs stay on the ground
+                float arm = golemArm(t, kind.pop);
+                float held = grabbed * (1 - ease(kind.pop + 6, kind.pop + 14, t));
+                float hands = GOLEM_SHOULDER - GOLEM_ARM * Mth.cos(arm);
+                p.hip = Mth.lerp(held, 0.7F - 0.45F * freed, hands - 0.35F);
+                p.fwd = held * (distance - GOLEM_ARM * Mth.sin(arm) * 0.97F);
                 p.head = -0.3F * grabbed;
-                p.roll = 30 * freed; p.llz = -0.35F * grabbed;
+                p.rax = -0.5F * held + wriggle * 0.4F * held; p.lax = -0.5F * held - wriggle * 0.4F * held;
+                p.raz = 0.9F * held; p.laz = -0.9F * held;
+                p.rlx = wriggle * 0.3F * (1 - pulled); p.llx = -p.rlx;
+                p.pitch = 90 * ease(kind.pop + 4, kind.pop + 14, t);
             }
-            case VENOM_LEG -> { // knocked onto the back and dragged by the leg
-                float down = ease(3, 14, t);
-                p.pitch = -88 * down;
-                p.hip = 0.7F - 0.55F * down;
-                p.llx = -0.9F * grabbed; p.lkn = 0.3F;
-                p.rlx = -0.6F - fight * 0.8F; p.rkn = 1.0F + fight * 0.5F;
-                p.rax = -2.4F + fight * 0.7F; p.lax = -2.4F - fight * 0.7F;
-                p.rel = -0.6F; p.lel = -0.6F;
-                p.head = 0.5F + shake * 0.1F;
+            case TUG -> { // a tug of war over one arm
+                p.spine = 0.1F * grabbed - 0.35F * pulled;
+                float held = -1.5F * grabbed + wriggle * 0.1F * grabbed;
+                if (kind.lost(Parts.RIGHT_ARM)) { p.rax = held; p.lax = -0.6F * grabbed; }
+                else { p.lax = held; p.rax = -0.6F * grabbed; }
+                p.rlx = -0.3F * grabbed; p.llx = 0.4F * grabbed;
+                p.head = -0.25F * pulled;
+                p.fwd = 0.1F * grabbed - 0.3F * freed;
+                p.hip = 0.7F - 0.45F * freed; p.pitch = -20 * freed;
             }
-            case SHOT_LEG -> {
+            case CHOP -> { // kneeling, arm held out, one big swing
+                p.hip = 0.7F - 0.3F * grabbed;
+                p.rlx = -1.3F * grabbed; p.llx = 1.3F * grabbed;
+                if (kind.lost(Parts.RIGHT_ARM)) p.raz = 1.5F * grabbed; else p.laz = -1.5F * grabbed;
+                p.head = 0.3F * grabbed;
+                p.roll = (kind.lost(Parts.RIGHT_ARM) ? -10 : 10) * freed;
+            }
+            case COLLAR -> { // hoisted by the collar, legs kicking
+                float up = ease(4, 18, t) - ease(kind.scene - 14, kind.scene - 2, t);
+                p.hip = 0.7F + 0.3F * up;
+                p.fwd = 0.1F * up;
+                p.head = -0.2F * grabbed;
+                p.raz = 0.3F + 0.6F * ease(30, 40, t); p.laz = -p.raz;
+                p.rax = -0.8F * grabbed; p.lax = -0.8F * grabbed;
+                p.rlx = wriggle * 0.7F * up; p.llx = -wriggle * 0.7F * up;
+            }
+            case HEAD_PULL -> { // lifted by the head
+                p.hip = 0.7F + 0.45F * ease(12, 34, t) - 0.9F * freed;
+                p.rax = -0.3F; p.lax = -0.3F;
+                p.raz = 0.4F * grabbed + wriggle * 0.2F; p.laz = -p.raz;
+                p.rlx = wriggle * 0.4F * grabbed; p.llx = -p.rlx;
+            }
+            case HEAD_THROW -> { // snatched from above
+                p.hip = 0.7F + 0.35F * ease(14, 34, t) - 0.6F * freed;
+                p.spine = -0.15F * grabbed;
+                p.rax = -2.8F * grabbed + wriggle * 0.25F; p.lax = -2.8F * grabbed - wriggle * 0.25F;
+                p.rlx = wriggle * 0.5F * pulled; p.llx = -p.rlx;
+            }
+            case SWALLOW -> { // flailing inside the slime, curled up and floating
+                float in = ease(8, 22, t);
+                p.hip = 0.7F + 0.1F * in + 0.05F * wriggle * in;
+                p.pitch = 20 * in; p.roll = 12 * wriggle * in;
+                p.rax = -1.8F * in + wriggle * 0.6F; p.lax = -1.8F * in - wriggle * 0.6F;
+                p.rlx = -0.9F * in + wriggle * 0.3F; p.llx = -0.9F * in - wriggle * 0.3F;
+            }
+            case TOSS -> { // launched, one somersault, hard landing
+                float air = ease(4, kind.scene - 6, t);
+                p.hip = 0.7F + 1.6F * Mth.sin(air * Mth.PI) - 0.45F * ease(kind.scene - 10, kind.scene - 4, t);
+                p.pitch = -360 * air;
+                p.rax = -2.4F; p.lax = -2.4F; p.raz = 0.7F; p.laz = -0.7F;
+                p.rlz = 0.3F; p.llz = -0.3F;
+            }
+            case LEVITATE -> { // drifting upward, then dropped
+                float up = ease(4, 40, t) - ease(kind.pop - 4, kind.pop + 6, t);
+                p.hip = 0.7F + 1.4F * up - 0.45F * freed;
+                p.roll = Mth.sin(t * 0.12F) * 12 * up;
+                p.raz = 0.8F * up; p.laz = -0.8F * up;
+                p.rlx = 0.25F * wriggle * up; p.llx = -p.rlx;
+            }
+            case SQUISH -> {
+                float k = ease(17, 21, t);
+                p.rax = -2.6F * grabbed * (1 - k); p.lax = p.rax;
+                p.pitch = -90 * k; p.hip = 0.7F - 0.57F * k;
+                p.raz = 1.4F * k; p.laz = -1.4F * k; p.rlz = 0.4F * k; p.llz = -0.4F * k;
+            }
+            case SWARM -> { // hopping about, swatting at it
+                float hop = Math.abs(Mth.sin(t * 0.4F)) * (1 - freed);
+                p.hip = 0.7F + 0.18F * hop - 0.3F * freed;
+                p.rax = -0.8F + Mth.sin(t * 0.9F) * 0.9F; p.lax = -0.8F - Mth.sin(t * 0.9F) * 0.9F;
+                p.raz = 0.6F; p.laz = -0.6F;
+                p.rlx = Mth.sin(t * 0.4F) * 0.6F; p.llx = -p.rlx;
+                p.head = 0.35F;
+            }
+            case SHOT -> {
                 float hit = ease(kind.pop - 2, kind.pop + 2, t);
                 p.spine = -0.3F * hit;
-                p.rlx = 0.9F * hit; p.llx = -0.4F * hit; p.lkn = 0.8F * hit;
-                p.hip = 0.7F - 0.35F * ease(kind.pop, kind.pop + 8, t);
-                p.rax = -1.6F * hit; p.lax = -1.2F * hit; p.raz = 0.8F * hit; p.laz = -0.8F * hit;
-                p.head = -0.5F * hit;
+                p.hip = 0.7F - 0.25F * ease(kind.pop, kind.pop + 8, t);
+                p.rax = -1.5F * hit; p.lax = -1.5F * hit; p.raz = 0.8F * hit; p.laz = -0.8F * hit;
+                p.rlx = 0.5F * hit; p.llx = -0.4F * hit;
             }
-            case MELTED, LAVA -> { // sinking as the legs give way
-                p.hip = 0.7F - 0.45F * ease(8, kind.pop, t);
-                p.rlz = 0.3F * grabbed; p.llz = -0.3F * grabbed;
-                p.rkn = 0.9F * ease(6, 30, t); p.lkn = p.rkn * 0.7F;
-                p.rax = -2.5F + fight * 0.5F; p.lax = -2.5F - fight * 0.5F;
-                p.raz = 0.5F; p.laz = -0.5F;
-                p.head = -0.4F + shake * 0.12F;
+            case DRAG -> { // knocked onto the back and pulled by one leg
+                float down = ease(3, 14, t);
+                p.pitch = -88 * down; p.hip = 0.7F - 0.57F * down;
+                p.fwd = 0.15F * pulled * (1 - freed);
+                p.llx = -0.5F * grabbed; p.rlx = -0.3F + wriggle * 0.4F;
+                p.rax = -2.6F + wriggle * 0.4F; p.lax = -2.6F - wriggle * 0.4F;
+                p.head = 0.4F;
             }
-            case BLOWN_APART -> {
-                float k = ease(0, 6, t);
+            case MELT -> { // sinking as the legs go soft
+                p.hip = 0.7F - 0.47F * ease(8, kind.pop, t);
+                p.rlz = 0.25F * grabbed; p.llz = -0.25F * grabbed;
+                p.rax = -2.6F + wriggle * 0.4F; p.lax = -2.6F - wriggle * 0.4F;
+                p.raz = 0.4F; p.laz = -0.4F;
+                p.head = -0.3F;
+            }
+            case POP -> {
+                float k = ease(0, 8, t);
                 p.hip = 0.7F + 0.6F * Mth.sin(k * Mth.PI) - 0.5F * k;
                 p.pitch = -90 * k;
             }
-            case BROKEN_LEGS -> {
+            case FALL -> {
                 float k = ease(0, 6, t);
-                p.hip = 0.7F - 0.45F * k;
-                p.rks = 1.4F * k; p.lkn = 2.0F * k; p.rlx = -0.8F * k; p.llz = -0.7F * k;
-                p.spine = 0.6F * k;
-                p.rax = -1.3F * k; p.lax = -1.3F * k; p.head = -0.4F * k;
+                p.hip = 0.7F - 0.47F * k;
+                p.rlz = 1.3F * k; p.llz = -1.3F * k; p.rlx = -0.5F * k;
+                p.spine = 0.4F * k;
+                p.rax = -1.2F * k; p.lax = -1.2F * k; p.head = -0.3F * k;
             }
-            case FLATTENED -> {
-                float k = ease(16, 20, t);
-                p.pitch = -90 * k;
-                p.hip = 0.7F - 0.57F * k;
-                p.rax = -0.5F - 2.0F * grabbed * (1 - k); p.lax = p.rax;
-                p.raz = 1.4F * k; p.laz = -1.4F * k; p.rlz = 0.5F * k; p.llz = -0.5F * k;
-            }
-            case BURNED -> { // flailing, then stop-drop-and-roll
+            case ROAST -> { // flailing, then stop, drop and roll
                 float drop = ease(14, 24, t);
-                p.rax = -2.6F + Mth.sin(t * 1.7F) * 1.0F; p.lax = -2.6F - Mth.sin(t * 1.7F) * 1.0F;
+                p.rax = -2.6F + Mth.sin(t * 0.9F) * 0.8F; p.lax = -2.6F - Mth.sin(t * 0.9F) * 0.8F;
                 p.raz = 0.6F; p.laz = -0.6F;
-                p.rlx = fight * 0.8F; p.llx = -fight * 0.8F; p.rkn = 0.6F; p.lkn = 0.6F;
+                p.rlx = wriggle * 0.7F; p.llx = -wriggle * 0.7F;
                 p.pitch = -85 * drop;
-                p.roll = drop * Mth.sin(t * 0.55F) * 75;
-                p.hip = 0.7F - 0.52F * drop;
+                p.roll = drop * Mth.sin((t - 14) * 0.3F) * 70;
+                p.hip = 0.7F - 0.5F * drop;
             }
-            case DROWNED, SUFFOCATED -> { // clutching the throat
-                p.rax = -1.6F; p.lax = -1.6F; p.raz = -0.55F; p.laz = 0.55F; p.rel = -1.7F; p.lel = -1.7F;
-                p.head = -0.5F + shake * 0.1F;
-                float down = ease(16, kind.scene, t);
+            case DROWN -> { // hands to the throat, then down
+                float down = ease(18, kind.scene, t);
+                p.rax = -1.9F; p.lax = -1.9F; p.raz = -0.55F; p.laz = 0.55F;
+                p.head = -0.35F;
                 p.hip = 0.7F - 0.4F * down; p.pitch = 40 * down;
-                p.rkn = 1.5F * down; p.lkn = 1.5F * down; p.rlx = -0.6F * down; p.llx = -0.6F * down;
+                p.rlx = -1.0F * down; p.llx = 0.8F * down;
             }
-            case FROZEN -> { // shivering to a halt
+            case FREEZE -> { // shivering to a standstill
                 float stiff = 1 - ease(10, 36, t);
-                p.rax = -0.9F + shake * 0.12F * stiff; p.lax = -0.9F - shake * 0.12F * stiff;
-                p.raz = -0.45F; p.laz = 0.45F; p.rel = -1.6F; p.lel = -1.6F;
-                p.head = 0.45F; p.spine = 0.3F;
-                p.roll = shake * 3 * stiff; p.rkn = 0.25F; p.lkn = 0.25F; p.hip = 0.66F;
+                float shiver = Mth.sin(t * 1.9F) * stiff;
+                p.rax = -0.9F + shiver * 0.08F; p.lax = -0.9F - shiver * 0.08F;
+                p.raz = -0.4F; p.laz = 0.4F;
+                p.head = 0.35F; p.spine = 0.2F; p.roll = shiver * 2; p.hip = 0.68F;
             }
-            case SHOCKED -> {
-                float s2 = Mth.sin(t * 3.7F);
-                p.rax = -1.6F + shake; p.lax = -1.6F - s2; p.raz = 1.0F + s2 * 0.4F; p.laz = -1.0F + shake * 0.4F;
-                p.rlx = s2 * 0.6F; p.llx = -shake * 0.6F; p.rkn = Math.abs(shake); p.lkn = Math.abs(s2);
-                p.head = -0.6F + s2 * 0.3F; p.spine = -0.3F;
+            case ZAP -> {
+                float jolt = Mth.sin(t * 2.6F), jolt2 = Mth.sin(t * 2.0F + 1);
+                p.rax = -1.6F + jolt * 0.6F; p.lax = -1.6F + jolt2 * 0.6F; p.raz = 1.0F; p.laz = -1.0F;
+                p.rlx = jolt2 * 0.35F; p.llx = -jolt * 0.35F;
+                p.head = -0.4F; p.spine = -0.2F;
                 float down = ease(kind.scene - 12, kind.scene, t);
                 p.pitch = -88 * down; p.hip = 0.7F - 0.55F * down;
             }
-            case STARVED, KNOCKED_OUT, PRICKLED -> {
-                float down = ease(4, kind.scene, t);
+            case DIZZY, KNOCK -> { // wobble, sit, slump
+                float down = ease(8, kind.scene, t);
+                p.roll = Mth.sin(t * 0.25F) * 14 * (1 - down);
                 p.hip = 0.7F - 0.45F * down;
-                p.pitch = 30 * down;
-                p.rkn = 1.7F * down; p.lkn = 1.7F * down; p.rlx = -0.8F * down; p.llx = -0.2F * down;
-                p.head = 0.5F * down + (kind == Injury.PRICKLED ? shake * 0.2F : 0);
-                p.rax = -0.7F; p.lax = -0.7F; p.rel = -1.0F; p.lel = -1.0F;
+                p.rlx = -1.45F * down; p.llx = -1.45F * down; p.rlz = 0.15F * down; p.llz = -0.15F * down;
+                p.head = 0.45F * down; p.spine = 0.2F * down;
+                p.rax = -0.3F; p.lax = -0.3F;
             }
-            default -> { }
         }
         return p;
     }
@@ -186,87 +199,57 @@ public final class Poses {
     private static Rig.Pose after(Injury kind, float t, float walk, float moving, float growth) {
         Rig.Pose p = new Rig.Pose();
         float breath = Mth.sin(t * 0.12F);
-        if (kind == Injury.FLATTENED) {
-            return scene(kind, kind.scene);
-        }
-        if (kind == Injury.DROWNED || kind == Injury.SUFFOCATED || kind == Injury.KNOCKED_OUT
-                || kind == Injury.SHOCKED) { // flat on the back, coughing or twitching
-            float cough = Math.max(0, Mth.sin(t * 0.35F)) * Math.max(0, Mth.sin(t * 0.07F)) * (1 - growth);
-            p.pitch = -90 + 35 * cough;
-            p.hip = 0.14F + 0.1F * cough;
-            p.raz = 0.7F; p.laz = -0.5F; p.rax = -0.3F - cough; p.lax = -0.2F; p.rlz = 0.15F; p.llz = -0.2F;
-            p.lkn = 0.4F; p.llx = -0.4F;
-            p.head = 0.3F * cough + breath * 0.05F; p.headTurn = 0.6F * (1 - cough);
-            if (kind == Injury.SHOCKED && t % 37 < 5) { p.rax -= 1.0F; p.rkn = 1.0F; }
+        if (kind.move == Injury.Move.SQUISH) return scene(kind, kind.scene, 0);
+        if (kind.limp()) { // only seen while getting back up
+            p.pitch = -90; p.hip = 0.14F; p.raz = 0.5F; p.laz = -0.5F;
             return p;
         }
-        if (kind.crawls) { // army crawl: opposite arm and leg, hips rocking
-            float c = walk * 3.2F;
+        if (kind.crawls()) { // army crawl: one arm reaches as the other pulls
+            float c = walk * 3.0F;
             float s = Mth.sin(c) * moving;
-            float k = Mth.cos(c) * moving;
-            p.pitch = 82 - 6 * Math.abs(k);
-            p.hip = 0.19F + 0.05F * Math.abs(k) + breath * 0.008F;
-            p.roll = s * 11;
-            p.spine = -0.22F - 0.08F * Math.abs(s);
-            p.head = -1.05F + 0.12F * s + breath * 0.04F;
-            p.headTurn = s * 0.15F;
-            p.rax = -2.55F - 0.55F * s; p.lax = -2.55F + 0.55F * s;
-            p.raz = 0.28F + 0.25F * Math.max(0, -k); p.laz = -0.28F - 0.25F * Math.max(0, k);
-            p.rel = -0.7F - 0.7F * Math.max(0, k); p.lel = -0.7F - 0.7F * Math.max(0, -k);
-            p.rlz = 0.22F; p.llz = -0.22F;
-            p.rlx = 0.05F - 0.3F * Math.max(0, -s); p.llx = 0.05F - 0.3F * Math.max(0, s);
-            p.rkn = 0.25F + 0.9F * Math.max(0, -s); p.lkn = 0.25F + 0.9F * Math.max(0, s);
-            if (kind == Injury.BROKEN_LEGS) { // useless legs drag behind, bent wrong until they heal
-                float broken = 1 - growth;
-                p.rkn = 0.2F; p.lkn = 0.2F + 1.2F * broken;
-                p.rks = 1.3F * broken; p.lks = -0.5F * broken; p.rlz += 0.25F * broken;
-                p.rlx = 0; p.llx = 0;
+            p.pitch = 84;
+            p.hip = 0.2F + 0.04F * Math.abs(Mth.cos(c)) * moving + breath * 0.006F;
+            p.roll = s * 9;
+            p.spine = -0.12F;
+            p.head = -1.15F + breath * 0.05F;
+            p.headTurn = s * 0.12F;
+            if (moving < 0.1F) { // propped up on both arms, catching breath
+                p.rax = -1.9F; p.lax = -1.9F; p.spine = -0.3F - breath * 0.04F;
+            } else {
+                p.rax = -2.45F - 0.6F * s; p.lax = -2.45F + 0.6F * s;
             }
-            if (kind == Injury.BLOWN_APART) { // only a torso: roll about helplessly
-                p.roll = Mth.sin(t * 0.18F + walk * 3) * 28 * (1 - growth);
-            }
-            if (moving < 0.1F) { // propped on the elbows, panting
-                p.rax = -2.1F; p.lax = -2.1F; p.rel = -1.35F; p.lel = -1.35F;
-                p.spine = -0.4F - breath * 0.05F;
+            p.raz = 0.25F; p.laz = -0.25F;
+            p.rlz = 0.12F; p.llz = -0.12F;
+            p.rlx = 0.04F + 0.12F * s; p.llx = 0.04F - 0.12F * s;
+            if (kind.move == Injury.Move.FALL) { // legs splayed until they set
+                p.rlz = 0.12F + 0.9F * (1 - growth); p.llz = -p.rlz;
             }
             return p;
         }
-        // standing injuries
         float step = Mth.sin(walk * 2.4F) * moving;
         p.rlx = step * 0.7F; p.llx = -step * 0.7F;
         p.rax = -step * 0.5F; p.lax = step * 0.5F;
         p.raz = 0.07F; p.laz = -0.07F;
         p.head = 0.05F + breath * 0.03F;
-        if (kind.lost(Parts.LEGS)) { // hopping on the one good leg
-            float hop = Math.abs(Mth.sin(walk * 3.4F)) * moving;
-            p.hip = 0.68F + 0.22F * hop;
-            p.spine = 0.18F;
-            p.roll = kind.lost(Parts.RIGHT_LEG) ? -7 : 7;
-            p.rax = -0.3F - 0.6F * hop; p.lax = -0.3F - 0.6F * hop; p.raz = 0.8F; p.laz = -0.8F;
-            p.rkn = 0.5F * hop; p.lkn = 0.5F * hop; p.rlx = -0.2F * hop; p.llx = -0.2F * hop;
+        if (kind.lost(Parts.LEGS)) { // hopping on the good leg
+            float hop = Math.abs(Mth.sin(walk * 3.2F)) * moving;
+            p.hip = 0.7F + 0.2F * hop;
+            p.spine = 0.12F;
+            p.raz = 0.85F; p.laz = -0.85F;
+            p.rax = -0.2F - 0.4F * hop; p.lax = -0.2F - 0.4F * hop;
+            p.rlx = -0.25F * hop; p.llx = -0.25F * hop;
         } else if (kind.lost(Parts.ARMS)) {
-            boolean right = kind.lost(Parts.RIGHT_ARM);
-            boolean left = kind.lost(Parts.LEFT_ARM);
-            p.spine = 0.2F;
-            p.head = 0.3F + breath * 0.05F;
-            if (right && !left) { // the good hand clutches the stump
-                p.lax = -0.85F; p.laz = 0.75F; p.lel = -0.9F; p.headTurn = 0.45F;
-            } else if (left && !right) {
-                p.rax = -0.85F; p.raz = -0.75F; p.rel = -0.9F; p.headTurn = -0.45F;
-            } else {
-                p.roll = Mth.sin(t * 0.09F) * 5;
+            p.spine = 0.14F;
+            p.head = 0.25F + breath * 0.05F;
+            if (!kind.lost(Parts.LEFT_ARM)) { // the good arm reaches across to the gap
+                p.lax = -0.9F; p.laz = 0.65F; p.headTurn = 0.4F;
+            } else if (!kind.lost(Parts.RIGHT_ARM)) {
+                p.rax = -0.9F; p.raz = -0.65F; p.headTurn = -0.4F;
             }
-        } else if (kind == Injury.HEADLESS) { // feeling around for it
-            p.rax = -1.4F + Mth.sin(t * 0.13F) * 0.35F; p.lax = -1.4F - Mth.sin(t * 0.17F) * 0.35F;
-            p.raz = Mth.sin(t * 0.11F) * 0.4F; p.laz = -p.raz;
-            p.roll = Mth.sin(t * 0.08F) * 8;
-        } else if (kind == Injury.FROZEN) {
-            float thaw = Mth.clamp(growth, 0, 1);
-            Rig.Pose stiff = scene(kind, kind.scene);
-            return Rig.Pose.mix(stiff, p, ease(0.6F, 1, thaw));
-        } else { // hunched over
-            p.spine = 0.3F * (1 - growth);
-            p.lax = -0.8F; p.laz = 0.4F; p.lel = -1.2F;
+        } else if (kind.move == Injury.Move.FREEZE) {
+            return Rig.Pose.mix(scene(kind, kind.scene, 0), p, ease(0.6F, 1, growth));
+        } else { // hunched and tired
+            p.spine = 0.25F * (1 - growth);
         }
         return p;
     }

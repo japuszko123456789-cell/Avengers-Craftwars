@@ -72,7 +72,7 @@ public final class DeadpoolHud {
         Component status;
         if (hurt) {
             status = Component.translatable("hud.thormod.regrowing",
-                    Component.translatable("hud.thormod.part." + kind.key), s.secondsLeft());
+                    Component.translatable("hud.thormod.part." + kind.key()), s.secondsLeft());
         } else {
             status = Component.literal(s.arrowed() ? "ARROW IN THE HEAD" : "MAXIMUM EFFORT");
         }
