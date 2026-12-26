@@ -135,6 +135,10 @@ public final class DeadpoolClient {
 
     // ---- messages ----
 
+    public static State get(int id) {
+        return STATES.computeIfAbsent(id, k -> new State());
+    }
+
     public static void sync(Net.Deadpool msg) {
         State s = get(msg.entityId());
         Injury before = s.injury;
