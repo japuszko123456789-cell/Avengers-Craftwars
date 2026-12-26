@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class Net {
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ThorMod.id("main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -79,7 +79,7 @@ public final class Net {
     }
 
     public record Deadpool(int entityId, boolean powers, int injury, int left, int total, boolean fresh,
-                           float dirX, float dirZ) {
+                           int attackerId, float yaw) {
         void write(FriendlyByteBuf b) {
             b.writeVarInt(entityId);
             b.writeBoolean(powers);
@@ -87,13 +87,13 @@ public final class Net {
             b.writeVarInt(left);
             b.writeVarInt(total);
             b.writeBoolean(fresh);
-            b.writeFloat(dirX);
-            b.writeFloat(dirZ);
+            b.writeInt(attackerId);
+            b.writeFloat(yaw);
         }
 
         static Deadpool read(FriendlyByteBuf b) {
             return new Deadpool(b.readVarInt(), b.readBoolean(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
-                    b.readBoolean(), b.readFloat(), b.readFloat());
+                    b.readBoolean(), b.readInt(), b.readFloat());
         }
 
         void handle(Supplier<NetworkEvent.Context> ctx) {

@@ -39,5 +39,11 @@
  "hud.thormod.part.arms": "both arms",
  "hud.thormod.part.left_side": "your left side",
  "hud.thormod.part.body": "your shape",
- "hud.thormod.part.wounds": "wounds"
+ "hud.thormod.part.wounds": "wounds",
+ "hud.thormod.part.burns": "your burns",
+ "hud.thormod.part.lungs": "your lungs",
+ "hud.thormod.part.frozen_body": "your frozen body",
+ "hud.thormod.part.nerves": "your nerves",
+ "hud.thormod.part.breath": "your breath",
+ "hud.thormod.part.strength": "your strength"
 }
