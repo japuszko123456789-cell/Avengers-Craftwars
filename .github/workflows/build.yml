@@ -1,0 +1,25 @@
+name: Build mod jar
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+      - run: gradle build --stacktrace
+      - name: Check the jar really contains the mod
+        run: |
+          unzip -l build/libs/*.jar > contents.txt
+          grep -q 'com/thormod/ThorMod.class' contents.txt
+          grep -q 'META-INF/mods.toml' contents.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avengers-craftwars-jar
+          path: build/libs/*.jar
