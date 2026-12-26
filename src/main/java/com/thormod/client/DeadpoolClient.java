@@ -463,6 +463,7 @@ public final class DeadpoolClient {
     // ---- seeing from a severed head ----
 
     private static ArmorStand headCam;
+    private static CameraType beforeHeadCam;
 
     public static boolean seeingFromHead() {
         return headCam != null;
@@ -471,7 +472,7 @@ public final class DeadpoolClient {
     private static void headCamera(Minecraft mc) {
         State s = STATES.get(mc.player.getId());
         Debris head = null;
-        if (s != null && s.injury == Injury.HEADLESS && s.progress(0) < 0.6F) {
+        if (s != null && s.injury == Injury.HEADLESS && !s.inScene() && s.progress(0) < 0.6F) {
             for (Debris d : DEBRIS) {
                 if (d.body != null && d.parts == Parts.HEAD && d.owner == mc.player.getId()) head = d;
             }
@@ -495,6 +496,7 @@ public final class DeadpoolClient {
         headCam.setXRot(mc.player.getXRot());
         headCam.setYHeadRot(mc.player.getYRot());
         headCam.yHeadRotO = headCam.yRotO;
+        if (beforeHeadCam == null) beforeHeadCam = mc.options.getCameraType();
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         if (mc.getCameraEntity() != headCam) mc.setCameraEntity(headCam);
     }
@@ -503,6 +505,8 @@ public final class DeadpoolClient {
         if (headCam == null) return;
         headCam = null;
         if (mc.player != null) mc.setCameraEntity(mc.player);
+        if (beforeHeadCam != null) mc.options.setCameraType(beforeHeadCam);
+        beforeHeadCam = null;
     }
 
     // ---- arrow in the head ----
@@ -811,6 +815,8 @@ public final class DeadpoolClient {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         STATES.values().forEach(s -> restoreCamera(Minecraft.getInstance(), s));
+        if (beforeHeadCam != null) Minecraft.getInstance().options.setCameraType(beforeHeadCam);
+        beforeHeadCam = null;
         headCam = null;
         STATES.clear();
         DEBRIS.clear();

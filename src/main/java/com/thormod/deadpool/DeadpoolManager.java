@@ -150,7 +150,7 @@ public final class DeadpoolManager {
     private static final String ARROW_AGE = "thormod.arrowAge";
     private static final String ARROW_SIDE = "thormod.arrowSide";
 
-    private static boolean arrowed(ServerPlayer p) {
+    public static boolean arrowed(ServerPlayer p) {
         return p.getPersistentData().contains(ARROW_AGE);
     }
 

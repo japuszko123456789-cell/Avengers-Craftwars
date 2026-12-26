@@ -42,7 +42,7 @@ public final class Ragdoll {
         double[][] layout = { // side, height
                 {0, 1.4}, {0, 0.72}, {0, 1.85}, {0.3, 1.38}, {-0.3, 1.38}, {0.36, 1.08}, {-0.36, 1.08},
                 {0.4, 0.75}, {-0.4, 0.75}, {0.13, 0.72}, {-0.13, 0.72}, {0.14, 0.38}, {-0.14, 0.38},
-                {0.15, 0.05}, {-0.15, 0.05}};
+                {0.15, 0.12}, {-0.15, 0.12}};
         Vec3[] points = new Vec3[layout.length];
         for (int i = 0; i < layout.length; i++) {
             points[i] = feet.add(r.scale(layout[i][0])).add(0, layout[i][1], 0);
@@ -103,9 +103,12 @@ public final class Ragdoll {
         if (!solid(level, up)) { // landed: keep sliding a little, with friction
             pos[i] = up;
             old[i] = new Vec3(p.x - (p.x - o.x) * 0.6, up.y, p.z - (p.z - o.z) * 0.6);
-        } else {
+        } else if (!solid(level, o)) {
             pos[i] = o;
             old[i] = o;
+        } else { // already buried: ease it out upward
+            pos[i] = o.add(0, 0.06, 0);
+            old[i] = pos[i];
         }
     }
 

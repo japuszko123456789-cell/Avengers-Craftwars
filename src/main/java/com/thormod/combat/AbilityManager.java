@@ -53,7 +53,8 @@ public final class AbilityManager {
 
     public static void request(ServerPlayer p, Action action) {
         if (!p.isAlive() || p.isSpectator() || p.isSleeping() || p.isPassenger()) return;
-        if (com.thormod.deadpool.DeadpoolManager.injury(p) != com.thormod.deadpool.Injury.NONE) return;
+        if (com.thormod.deadpool.DeadpoolManager.injury(p) != com.thormod.deadpool.Injury.NONE
+                || com.thormod.deadpool.DeadpoolManager.arrowed(p)) return;
         ItemStack stack = p.getMainHandItem();
         if (!(stack.getItem() instanceof ThorWeaponItem item)) return;
         WeaponType w = item.type();

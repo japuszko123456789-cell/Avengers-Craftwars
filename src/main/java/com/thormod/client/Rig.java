@@ -143,7 +143,7 @@ public final class Rig {
             int k = bone.ordinal() - Bone.RIGHT_UPPER_ARM.ordinal(); // pairs: arms, then legs
             Limb l = limbs[skin.slim ? 1 : 0][k / 2];
             boolean lower = k % 2 == 1;
-            float cx = k / 2 == 0 ? l.jx() : k / 2 == 1 ? l.jx() : 0;
+            float cx = k / 2 < 2 && !lower ? l.jx() : 0; // only upper arms are modelled off-centre
             stack.translate(-cx / 16F, k / 2 < 2 && !lower ? 2 / 16F : 0, 0);
             if (lower) {
                 skin.draw(stack, l.lower(), pink);

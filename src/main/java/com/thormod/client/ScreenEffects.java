@@ -17,6 +17,8 @@ import net.minecraftforge.fml.common.Mod;
 public final class ScreenEffects {
     private static final ResourceLocation BLUR = ThorMod.id("shaders/post/blur.json");
 
+    private static boolean broken;
+
     private static boolean ours(Minecraft mc) {
         var chain = mc.gameRenderer.currentEffect();
         return chain != null && chain.getName().equals(BLUR.toString());
@@ -31,7 +33,10 @@ public final class ScreenEffects {
         // flickers out over the last second, like eyes clearing
         boolean want = ThorConfig.SCREEN_EFFECTS.get() && effect != null
                 && (effect.getDuration() > 20 || effect.getDuration() % 6 < 3);
-        if (want && mc.gameRenderer.currentEffect() == null) mc.gameRenderer.loadEffect(BLUR);
+        if (want && !broken && mc.gameRenderer.currentEffect() == null) {
+            mc.gameRenderer.loadEffect(BLUR);
+            broken = mc.gameRenderer.currentEffect() == null;
+        }
         else if (!want && ours(mc)) mc.gameRenderer.shutdownEffect();
     }
 
