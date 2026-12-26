@@ -2,12 +2,10 @@ package com.thormod.client;
 
 import com.thormod.ThorMod;
 import com.thormod.combat.Phase;
-import com.thormod.deadpool.Injury;
 import com.thormod.item.ThorWeaponItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -19,7 +17,7 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * Ability bar for Mjolnir: three diamond ability slots down the side of the screen opposite the
- * main hand. Also the regeneration bar for the healing factor.
+ * main hand.
  */
 @Mod.EventBusSubscriber(modid = ThorMod.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ThorHud {
@@ -34,7 +32,7 @@ public final class ThorHud {
     @SubscribeEvent
     public static void register(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("thor_hud", ThorHud::render);
-        event.registerAboveAll("regen_hud", ThorHud::renderRegen);
+        event.registerAboveAll("deadpool_hud", DeadpoolHud::render);
     }
 
     private static boolean hidden(Minecraft mc) {
@@ -147,23 +145,5 @@ public final class ThorHud {
 
     private static String key(String name) {
         return name.replace("Left Button", "LMB").replace("Right Button", "RMB");
-    }
-
-    private static void renderRegen(ForgeGui gui, GuiGraphics g, float partial, int width, int height) {
-        Minecraft mc = Minecraft.getInstance();
-        if (hidden(mc)) return;
-        DeadpoolClient.State s = DeadpoolClient.get(mc.player.getId());
-        if (s.injury == Injury.NONE) return;
-        if (s.injury == Injury.HEADLESS) { // you cannot see much without a head
-            int alpha = (int) (220 * (1 - Injury.growth(s.progress(partial))));
-            g.fill(0, 0, width, height, alpha << 24);
-        }
-        float progress = s.progress(partial);
-        int x = width / 2 - 70, y = height - 68;
-        Component label = Component.translatable("hud.thormod.regrowing",
-                Component.translatable("hud.thormod.part." + s.injury.key), s.secondsLeft());
-        g.drawString(mc.font, label, width / 2 - mc.font.width(label) / 2, y - 11, 0xFFFF7070, true);
-        g.fill(x - 1, y - 1, x + 141, y + 6, 0xD0100406);
-        g.fillGradient(x, y, x + (int) (140 * progress), y + 5, 0xFFFF6A5A, 0xFF9A0F18);
     }
 }

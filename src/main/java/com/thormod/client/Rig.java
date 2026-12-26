@@ -18,7 +18,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.function.Consumer;
 
 /**
  * A jointed copy of the player model (knees and elbows) used while maimed, plus the small voxel
@@ -97,6 +102,65 @@ public final class Rig {
         return part == Parts.RIGHT_ARM ? 0 : part == Parts.LEFT_ARM ? 1 : part == Parts.RIGHT_LEG ? 2 : 3;
     }
 
+    public enum Bone {
+        TORSO, HEAD, RIGHT_UPPER_ARM, RIGHT_FOREARM, LEFT_UPPER_ARM, LEFT_FOREARM,
+        RIGHT_THIGH, RIGHT_SHIN, LEFT_THIGH, LEFT_SHIN;
+
+        Bone lower() {
+            return values()[ordinal() + 1];
+        }
+    }
+
+    /** Draws one part pointing from {@code a} to {@code b}. */
+    public static void bone(PoseStack stack, Skin skin, Bone bone, Vec3 a, Vec3 b, Vec3 side, float length) {
+        build();
+        if (length <= 0.02F) {
+            stumpAt(stack, skin, a, b);
+            return;
+        }
+        Vector3f y = new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z));
+        if (y.lengthSquared() < 1.0E-6F) return;
+        y.normalize();
+        if (bone == Bone.HEAD) y.negate(); // the head is modelled upward from the neck
+        Vector3f x = new Vector3f((float) side.x, (float) side.y, (float) side.z);
+        x.sub(new Vector3f(y).mul(x.dot(y)));
+        if (x.lengthSquared() < 1.0E-6F) x.set(y.z, y.x, y.y);
+        x.normalize();
+        Vector3f z = new Vector3f(x).cross(y);
+        stack.pushPose();
+        stack.translate(a.x, a.y, a.z);
+        stack.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(x, y, z)));
+        stack.scale(SCALE, SCALE, SCALE);
+        if (length < 0.999F) stack.scale(0.45F + 0.55F * length, length, 0.45F + 0.55F * length);
+        float pink = Math.max(0, 1 - length);
+        if (bone == Bone.TORSO) {
+            skin.draw(stack, torso, 0);
+            skin.draw(stack, jacket, 0);
+        } else if (bone == Bone.HEAD) {
+            skin.draw(stack, head, pink);
+            skin.draw(stack, hat, pink);
+        } else {
+            int k = bone.ordinal() - Bone.RIGHT_UPPER_ARM.ordinal(); // pairs: arms, then legs
+            Limb l = limbs[skin.slim ? 1 : 0][k / 2];
+            boolean lower = k % 2 == 1;
+            float cx = k / 2 == 0 ? l.jx() : k / 2 == 1 ? l.jx() : 0;
+            stack.translate(-cx / 16F, k / 2 < 2 && !lower ? 2 / 16F : 0, 0);
+            if (lower) {
+                skin.draw(stack, l.lower(), pink);
+                skin.draw(stack, l.lowerLayer(), pink);
+            } else {
+                skin.draw(stack, l.upper(), pink);
+                skin.draw(stack, l.upperLayer(), pink);
+            }
+        }
+        stack.popPose();
+    }
+
+    public static void stumpAt(PoseStack stack, Skin skin, Vec3 a, Vec3 b) {
+        VertexConsumer out = skin.buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
+        cube(stack, out, (float) a.x, (float) a.y, (float) a.z, 0.09F, 0.09F, 0.09F, 0x8E1218, skin.light);
+    }
+
     /** Moves the stack from the entity's feet into model space (units of pixels/16, y down). */
     public static void toModel(PoseStack stack, Pose p, float yaw) {
         stack.mulPose(Axis.YP.rotationDegrees(180 - yaw));
@@ -168,6 +232,12 @@ public final class Rig {
      * @param growth length of each part 0..1, indexed head, rightArm, leftArm, rightLeg, leftLeg
      */
     public static void draw(PoseStack stack, Skin skin, Pose p, float yaw, float[] growth) {
+        draw(stack, skin, p, yaw, growth, null);
+    }
+
+    /** {@code onHead} draws things stuck in the head, in head space (pixels/16, y down, front is -z). */
+    public static void draw(PoseStack stack, Skin skin, Pose p, float yaw, float[] growth,
+                            Consumer<PoseStack> onHead) {
         build();
         stack.pushPose();
         toModel(stack, p, yaw);
@@ -189,6 +259,7 @@ public final class Rig {
                 skin.draw(stack, head, 1 - growth[0]);
             }
         }
+        if (onHead != null) onHead.accept(stack);
         stack.popPose();
         limbPair(stack, skin, p.rax, p.raz, p.rel, 0, 0, growth[1]);
         limbPair(stack, skin, p.lax, p.laz, p.lel, 0, 1, growth[2]);

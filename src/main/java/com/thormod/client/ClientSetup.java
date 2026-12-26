@@ -26,6 +26,10 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
+        net.minecraftforge.fml.ModLoadingContext.get().registerExtensionPoint(
+                net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory.class,
+                () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
+                        (mc, parent) -> new SettingsScreen(parent)));
         event.enqueueWork(() -> {
             var item = ModRegistry.MJOLNIR.get();
             ItemProperties.register(item, ThorMod.id("thrown"), (stack, level, holder, seed) ->

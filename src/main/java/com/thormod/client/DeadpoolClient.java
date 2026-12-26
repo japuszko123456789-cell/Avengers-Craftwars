@@ -6,6 +6,10 @@ import com.thormod.ThorMod;
 import com.thormod.deadpool.Injury;
 import com.thormod.deadpool.Injury.Parts;
 import com.thormod.network.Net;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import com.thormod.deadpool.DeadpoolManager;
+import com.thormod.config.ThorConfig;
 import com.thormod.registry.ModRegistry;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -59,6 +63,13 @@ public final class DeadpoolClient {
         private int attackerId = -1;
         private float yaw, walk, walkOld, moving;
         private CameraType camera;
+        private Ragdoll ragdoll;
+        private int arrowSide = -1;
+        private long arrowStart;
+
+        public boolean arrowed() {
+            return arrowSide >= 0 && ClientState.ticks - arrowStart < DeadpoolManager.ARROW_TICKS;
+        }
 
         /** Regeneration progress, which starts when the opening scene ends. */
         public float progress(float partial) {
@@ -83,6 +94,8 @@ public final class DeadpoolClient {
         int owner;
         int parts;          // a body part to draw, 0 for an arrow, -1 for a small chunk
         int color;
+        Ragdoll body;       // physics for a severed part
+        boolean hidden;     // exists only to carry the camera
         Vec3 pos, old, velocity;
         float spin, oldSpin, spinSpeed, facing;
         int age, life, floatTicks;
@@ -132,6 +145,8 @@ public final class DeadpoolClient {
         s.start = ClientState.ticks - (msg.total() - msg.left());
 
         Minecraft mc = Minecraft.getInstance();
+        if (s.injury == Injury.NONE || msg.fresh()) s.ragdoll = null;
+        if (msg.fresh()) s.arrowSide = -1;
         if (s.injury == Injury.NONE) restoreCamera(mc, s);
         if (mc.level == null || !(mc.level.getEntity(msg.entityId()) instanceof Player p)) return;
         if (before.crawls && !s.injury.crawls) p.setForcedPose(null);
@@ -139,14 +154,12 @@ public final class DeadpoolClient {
             s.attackerId = msg.attackerId();
             s.yaw = msg.yaw();
             s.walk = s.walkOld = s.moving = 0;
-            DEBRIS.removeIf(d -> d.owner == msg.entityId() && d.parts > 0);
             if (p == mc.player && s.injury.scene > 20) { // watch it happen, from the side
                 if (s.camera == null) s.camera = mc.options.getCameraType();
                 mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             }
         } else if (s.injury == Injury.NONE && before != Injury.NONE) {
             s.attackerId = -1;
-            DEBRIS.removeIf(d -> d.owner == msg.entityId() && d.parts > 0);
             sound(p, SoundEvents.PLAYER_LEVELUP, 0.4F, 1.4F);
         }
     }
@@ -263,9 +276,7 @@ public final class DeadpoolClient {
                 Vec3 velocity = kind == Injury.BLOWN_APART
                         ? new Vec3(r.nextGaussian() * 0.25, 0.4 + r.nextDouble() * 0.3, r.nextGaussian() * 0.25)
                         : new Vec3(off[0] * 0.2, 0.15 + off[1] * 0.1, off[2] * 0.2);
-                piece(p, part, at[1] + off[1], velocity, 25, 0);
-                Debris d = DEBRIS.get(DEBRIS.size() - 1);
-                d.pos = d.old = d.pos.add(at[0] + off[0], 0, at[2] + off[2]);
+                sever(p, part, p.position().add(at[0] + off[0], at[1] + off[1], at[2] + off[2]), velocity);
             }
         }
     }
@@ -316,6 +327,23 @@ public final class DeadpoolClient {
         chunks(p, p.position().add(0, 1, 0), 3, FLESH);
     }
 
+    private static void sever(Player p, int part, Vec3 at, Vec3 velocity) {
+        int seconds = ThorConfig.PART_SECONDS.get();
+        boolean carriesCamera = part == Parts.HEAD && p == Minecraft.getInstance().player;
+        if (seconds == 0 && !carriesCamera) return;
+        // keep the world tidy even when parts never expire
+        if (DEBRIS.stream().filter(d -> d.body != null).count() >= 60) {
+            DEBRIS.stream().filter(d -> d.body != null).findFirst().ifPresent(DEBRIS::remove);
+        }
+        piece(p, part, 0, Vec3.ZERO, 0, 0);
+        Debris d = DEBRIS.get(DEBRIS.size() - 1);
+        d.body = Ragdoll.piece(part, at, p.yBodyRot, velocity);
+        d.pos = d.old = at;
+        d.hidden = seconds == 0;
+        d.life = seconds >= ThorConfig.NEVER ? Integer.MAX_VALUE : seconds * 20;
+        if (carriesCamera) d.life = Math.max(d.life, get(p.getId()).total);
+    }
+
     private static void piece(Player p, int parts, double height, Vec3 velocity, float spin, int floatTicks) {
         if (DEBRIS.size() >= 220) DEBRIS.remove(0);
         Debris d = new Debris();
@@ -355,7 +383,9 @@ public final class DeadpoolClient {
 
         for (Player p : mc.level.players()) {
             State s = STATES.get(p.getId());
-            if (s == null || s.injury == Injury.NONE) continue;
+            if (s == null) continue;
+            if (s.arrowSide >= 0) tickArrow(mc, p, s);
+            if (s.injury == Injury.NONE) continue;
             int t = (int) (ClientState.ticks - s.start);
             s.walkOld = s.walk;
             double dx = p.getX() - p.xOld, dz = p.getZ() - p.zOld;
@@ -372,6 +402,16 @@ public final class DeadpoolClient {
             } else {
                 if (p == mc.player) restoreCamera(mc, s);
                 if (s.injury.crawls) p.setForcedPose(Pose.SWIMMING);
+                if (s.injury.limp() && s.total - t > 25) {
+                    if (s.ragdoll == null) {
+                        Vec3 push = Vec3.directionFromRotation(0, s.yaw).scale(-0.09);
+                        s.ragdoll = Ragdoll.body(p.position(), s.yaw, push);
+                    }
+                    s.ragdoll.follow(p.position());
+                    s.ragdoll.tick(mc.level);
+                } else {
+                    s.ragdoll = null;
+                }
                 // the stumps drip for a while
                 if (s.injury.parts != 0 && s.progress(0) < 0.25F && t % 6 == 0) {
                     chunks(p, p.position().add(0, s.injury.crawls ? 0.25 : 0.9, 0), 1, colorOf(s.injury));
@@ -382,6 +422,15 @@ public final class DeadpoolClient {
         for (Debris d : new ArrayList<>(DEBRIS)) {
             d.old = d.pos;
             d.oldSpin = d.spin;
+            if (d.body != null) {
+                if (++d.age > d.life) DEBRIS.remove(d);
+                else {
+                    d.body.tick(mc.level);
+                    d.pos = d.body.centre(1);
+                    if (d.age < 30 && d.age % 3 == 0) chunks(mc.player, d.pos, 1, FLESH);
+                }
+                continue;
+            }
             if (++d.age > d.life) {
                 DEBRIS.remove(d);
                 continue;
@@ -407,8 +456,159 @@ public final class DeadpoolClient {
                 d.velocity = d.velocity.scale(0.98).add(0, -0.05, 0);
                 d.spin += d.spinSpeed;
             }
-            if (d.parts > 0 && d.age < 30 && d.age % 3 == 0) chunks(mc.player, d.pos, 1, FLESH);
         }
+        headCamera(mc);
+    }
+
+    // ---- seeing from a severed head ----
+
+    private static ArmorStand headCam;
+
+    public static boolean seeingFromHead() {
+        return headCam != null;
+    }
+
+    private static void headCamera(Minecraft mc) {
+        State s = STATES.get(mc.player.getId());
+        Debris head = null;
+        if (s != null && s.injury == Injury.HEADLESS && s.progress(0) < 0.6F) {
+            for (Debris d : DEBRIS) {
+                if (d.body != null && d.parts == Parts.HEAD && d.owner == mc.player.getId()) head = d;
+            }
+        }
+        if (head == null) {
+            dropHeadCamera(mc);
+            return;
+        }
+        boolean created = headCam == null || headCam.level() != mc.level;
+        if (created) headCam = new ArmorStand(mc.level, head.pos.x, head.pos.y, head.pos.z);
+        Vec3 eye = head.pos.add(0, 0.12 - headCam.getEyeHeight(), 0);
+        Vec3 before = created ? eye : headCam.position();
+        headCam.setPos(eye.x, eye.y, eye.z);
+        headCam.xo = headCam.xOld = before.x;
+        headCam.yo = headCam.yOld = before.y;
+        headCam.zo = headCam.zOld = before.z;
+        // the mouse still looks around
+        headCam.yRotO = headCam.getYRot();
+        headCam.xRotO = headCam.getXRot();
+        headCam.setYRot(mc.player.getYRot());
+        headCam.setXRot(mc.player.getXRot());
+        headCam.setYHeadRot(mc.player.getYRot());
+        headCam.yHeadRotO = headCam.yRotO;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        if (mc.getCameraEntity() != headCam) mc.setCameraEntity(headCam);
+    }
+
+    private static void dropHeadCamera(Minecraft mc) {
+        if (headCam == null) return;
+        headCam = null;
+        if (mc.player != null) mc.setCameraEntity(mc.player);
+    }
+
+    // ---- arrow in the head ----
+
+    public static void headArrow(Net.HeadArrow msg) {
+        State s = get(msg.entityId());
+        if (msg.side() < 0) restoreCamera(Minecraft.getInstance(), s);
+        s.arrowSide = msg.side();
+        s.arrowStart = ClientState.ticks - msg.age();
+    }
+
+    private static void tickArrow(Minecraft mc, Player p, State s) {
+        int t = (int) (ClientState.ticks - s.arrowStart);
+        if (t >= DeadpoolManager.ARROW_TICKS) {
+            s.arrowSide = -1;
+            if (p == mc.player && s.injury == Injury.NONE) restoreCamera(mc, s);
+            return;
+        }
+        if (t == DeadpoolManager.DAZED_TICKS - 10 && p == mc.player) { // step outside to watch the pull
+            if (s.camera == null) s.camera = mc.options.getCameraType();
+            mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        }
+        if (t == DeadpoolManager.DAZED_TICKS + 8) sound(p, SoundEvents.SLIME_SQUISH, 1.2F, 0.6F);
+        if (t == DeadpoolManager.DAZED_TICKS + 22) {
+            sound(p, SoundEvents.ARROW_HIT, 1.2F, 1.4F);
+            chunks(p, p.position().add(0, p.getEyeHeight(), 0), 12, FLESH);
+            piece(p, 0, p.getEyeHeight(), new Vec3(0, 0.1, 0), 30, 0);
+        }
+    }
+
+    /** Stagger with the hands near the head, then reach for the arrow on its side and yank. */
+    private static Rig.Pose arrowPose(int side, float t) {
+        Rig.Pose p = new Rig.Pose();
+        float sway = Mth.sin(t * 0.13F), sway2 = Mth.sin(t * 0.21F + 1);
+        float reach = Poses.ease(DeadpoolManager.DAZED_TICKS - 8, DeadpoolManager.DAZED_TICKS + 8, t);
+        float pull = Poses.ease(DeadpoolManager.DAZED_TICKS + 12, DeadpoolManager.DAZED_TICKS + 22, t);
+        float done = Poses.ease(DeadpoolManager.DAZED_TICKS + 24, DeadpoolManager.ARROW_TICKS, t);
+        float dazed = 1 - reach;
+        p.roll = sway * 11 * dazed;
+        p.pitch = sway2 * 9 * dazed;
+        p.spine = 0.12F * dazed;
+        p.head = (0.2F + sway2 * 0.25F) * dazed;
+        p.headTurn = sway * 0.35F * dazed;
+        p.rax = (-0.5F - sway * 0.4F) * dazed;
+        p.lax = (-1.9F + sway2 * 0.3F) * dazed;
+        p.lel = -1.6F * dazed;
+        p.raz = 0.45F * dazed;
+        p.rlx = sway * 0.35F * dazed;
+        p.llx = -sway * 0.35F * dazed;
+        p.rkn = 0.3F;
+        p.lkn = 0.3F;
+        p.hip = 0.66F;
+        float k = reach * (1 - done);
+        switch (side) {
+            case 0 -> { // front: both hands to the shaft, head snaps back
+                p.rax += (-2.0F - 0.3F * pull + 0.9F * pull) * k;
+                p.lax += (-2.0F + 0.6F * pull) * k;
+                p.rel += (-0.9F * (1 - pull)) * k;
+                p.lel += (-0.9F * (1 - pull)) * k;
+                p.raz -= 0.35F * k;
+                p.laz += 0.35F * k;
+                p.head -= 0.45F * pull * k;
+            }
+            case 1 -> { // back: double over and reach behind
+                p.spine += 0.75F * k;
+                p.pitch += 14 * k;
+                p.head += 0.6F * k;
+                p.rax += (-3.45F + 0.8F * pull) * k;
+                p.rel += (-1.7F * (1 - pull)) * k;
+                p.raz -= 0.25F * k;
+                p.lax += -0.6F * k;
+            }
+            case 2 -> { // left: tip toward it and pull outward with the left hand
+                p.roll -= 20 * k;
+                p.lax += (-2.6F + 0.9F * pull) * k;
+                p.laz -= (0.55F + 0.9F * pull) * k;
+                p.lel += -1.3F * (1 - pull) * k;
+            }
+            default -> {
+                p.roll += 20 * k;
+                p.rax += (-2.6F + 0.9F * pull) * k;
+                p.raz += (0.55F + 0.9F * pull) * k;
+                p.rel += -1.3F * (1 - pull) * k;
+            }
+        }
+        return p;
+    }
+
+    /** The arrow itself, in head space. It slides out as it is pulled. */
+    private static void drawHeadArrow(PoseStack stack, MultiBufferSource buffers, int side, float t, int light) {
+        if (t >= DeadpoolManager.DAZED_TICKS + 22) return;
+        float out = 5 * Poses.ease(DeadpoolManager.DAZED_TICKS + 8, DeadpoolManager.DAZED_TICKS + 22, t);
+        stack.pushPose();
+        stack.translate(0, -4 / 16F, 0);
+        float turn = side == 0 ? 0 : side == 1 ? 180 : side == 2 ? -90 : 90;
+        stack.mulPose(Axis.YP.rotationDegrees(turn)); // local -z now points where it came from
+        VertexConsumer buffer = buffers.getBuffer(RenderType.entityCutoutNoCull(Rig.WHITE));
+        float px = 1 / 16F;
+        Rig.cube(stack, buffer, 0, 0, -(6.5F + out) * px, 0.45F * px, 0.45F * px, 4.5F * px, 0x8A6236, light);
+        for (int i = 0; i < 3; i++) {
+            Rig.cube(stack, buffer, 0, 0, -(9 + i + out) * px, 1.6F * px - i * 0.2F * px, 0.2F * px, 0.45F * px,
+                    0xEDEDED, light);
+            Rig.cube(stack, buffer, 0, 0, -(9 + i + out) * px, 0.2F * px, 1.6F * px - i * 0.2F * px, 0.45F * px,
+                    0xEDEDED, light);
+        }
+        stack.popPose();
     }
 
     // ---- crawling and limping ----
@@ -416,9 +616,19 @@ public final class DeadpoolClient {
     @SubscribeEvent
     public static void onMovement(MovementInputUpdateEvent event) {
         State s = STATES.get(event.getEntity().getId());
-        if (s == null || s.injury == Injury.NONE) return;
+        if (s == null) return;
         var input = event.getInput();
-        float speed = s.inScene() ? 0 : s.injury.moveSpeed;
+        if (s.injury == Injury.NONE) {
+            if (!s.arrowed()) return;
+            // stumbling: the legs do not listen
+            float t = ClientState.ticks - s.arrowStart;
+            boolean dazed = t < DeadpoolManager.DAZED_TICKS - 10;
+            input.forwardImpulse = dazed ? input.forwardImpulse * 0.2F + Mth.sin(t * 0.07F) * 0.25F : 0;
+            input.leftImpulse = dazed ? input.leftImpulse * 0.2F + Mth.sin(t * 0.11F + 2) * 0.3F : 0;
+            input.jumping = false;
+            return;
+        }
+        float speed = s.inScene() || s.injury.limp() ? 0 : s.injury.moveSpeed;
         input.forwardImpulse *= speed;
         input.leftImpulse *= speed;
         input.shiftKeyDown = false;
@@ -429,7 +639,9 @@ public final class DeadpoolClient {
 
     private static boolean handBusy(Player player, InteractionHand hand) {
         State s = STATES.get(player.getId());
-        if (s == null || s.injury == Injury.NONE) return false;
+        if (s == null) return false;
+        if (s.arrowed() || (player == Minecraft.getInstance().player && seeingFromHead())) return true;
+        if (s.injury == Injury.NONE) return false;
         boolean right = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
         return s.inScene() || s.injury == Injury.FLATTENED
                 || s.injury.lost(right ? Parts.RIGHT_ARM : Parts.LEFT_ARM);
@@ -456,10 +668,29 @@ public final class DeadpoolClient {
         return new Rig.Skin(buffers, p.getSkinTextureLocation(), "slim".equals(p.getModelName()), light);
     }
 
+    private static void renderArrowed(RenderPlayerEvent.Pre event, AbstractClientPlayer p, State s) {
+        float partial = event.getPartialTick();
+        float t = ClientState.ticks - s.arrowStart + partial;
+        float yaw = Mth.rotLerp(partial, p.yBodyRotO, p.yBodyRot);
+        PoseStack stack = event.getPoseStack();
+        MultiBufferSource buffers = event.getMultiBufferSource();
+        int light = event.getPackedLight();
+        int side = s.arrowSide;
+        Rig.draw(stack, skin(p, buffers, light), arrowPose(side, t), yaw, new float[]{1, 1, 1, 1, 1},
+                head -> drawHeadArrow(head, buffers, side, t, light));
+    }
+
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void renderBody(RenderPlayerEvent.Pre event) {
         State s = STATES.get(event.getEntity().getId());
-        if (s == null || s.injury == Injury.NONE || !(event.getEntity() instanceof AbstractClientPlayer p)) return;
+        if (s == null || !(event.getEntity() instanceof AbstractClientPlayer p)) return;
+        if (s.injury == Injury.NONE) {
+            if (s.arrowed()) {
+                event.setCanceled(true);
+                if (!p.isInvisible()) renderArrowed(event, p, s);
+            }
+            return;
+        }
         event.setCanceled(true); // we draw the jointed body instead
         if (p.isInvisible()) return;
 
@@ -493,6 +724,14 @@ public final class DeadpoolClient {
             skin.r = skin.g = Mth.lerp(heal, 0.7F, 1);
         }
 
+        if (s.ragdoll != null) {
+            Vec3 origin = p.getPosition(partial);
+            s.ragdoll.drawBody(stack, skin, growth, origin, partial);
+            return;
+        }
+        if (kind.limp() && age >= kind.scene && s.total - age <= 25) { // picking yourself up
+            pose = Rig.Pose.mix(pose, new Rig.Pose(), Poses.ease(s.total - 25, s.total, age));
+        }
         stack.pushPose();
         if (kind == Injury.FLATTENED && age >= 18) {
             float back = Injury.growth(s.progress(partial));
@@ -541,6 +780,17 @@ public final class DeadpoolClient {
         for (Debris d : DEBRIS) {
             Vec3 at = d.old.lerp(d.pos, partial);
             int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(at.x, at.y + 0.2, at.z));
+            if (d.body != null) {
+                boolean wearingIt = seeingFromHead() && d.parts == Parts.HEAD && d.owner == mc.player.getId();
+                if (!d.hidden && !wearingIt
+                        && mc.level.getEntity(d.owner) instanceof AbstractClientPlayer owner) {
+                    pose.pushPose();
+                    pose.translate(-eye.x, -eye.y, -eye.z);
+                    d.body.drawPiece(pose, skin(owner, buffers, light), d.parts, Vec3.ZERO, partial);
+                    pose.popPose();
+                }
+                continue;
+            }
             float spin = d.grounded ? 90 : Mth.lerp(partial, d.oldSpin, d.spin);
             pose.pushPose();
             pose.translate(at.x - eye.x, at.y - eye.y, at.z - eye.z);
@@ -552,9 +802,6 @@ public final class DeadpoolClient {
             } else if (d.parts < 0) {
                 Rig.cube(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(Rig.WHITE)), 0, 0.03F, 0,
                         0.03F, d.grounded ? 0.012F : 0.03F, 0.03F, d.color, light);
-            } else if (mc.level.getEntity(d.owner) instanceof AbstractClientPlayer owner) {
-                pose.translate(0, 0.14F, 0);
-                Rig.drawPiece(pose, skin(owner, buffers, light), d.parts);
             }
             pose.popPose();
         }
@@ -564,6 +811,7 @@ public final class DeadpoolClient {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         STATES.values().forEach(s -> restoreCamera(Minecraft.getInstance(), s));
+        headCam = null;
         STATES.clear();
         DEBRIS.clear();
     }

@@ -5,6 +5,12 @@ import com.thormod.combat.AbilityManager;
 import com.thormod.config.ThorConfig;
 import com.thormod.network.Net;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.util.Mth;
+import net.minecraft.sounds.SoundEvents;
+import com.thormod.registry.ModRegistry;
 import java.util.UUID;
 import java.util.Map;
 import java.util.HashMap;
@@ -66,17 +72,18 @@ public final class DeadpoolManager {
         return Injury.byOrdinal(p.getPersistentData().getInt(INJURY));
     }
 
-    public static boolean toggle(ServerPlayer p) {
+    public static void setPowers(ServerPlayer p, boolean now) {
         CompoundTag data = p.getPersistentData();
         CompoundTag persisted = data.getCompound(Player.PERSISTED_NBT_TAG);
-        boolean now = !persisted.getBoolean(POWERS);
         persisted.putBoolean(POWERS, now);
         data.put(Player.PERSISTED_NBT_TAG, persisted);
-        if (!now) heal(p);
+        if (!now) {
+            heal(p);
+            clearArrow(p);
+        }
         sync(p, false, -1, 0);
         p.displayClientMessage(Component.translatable(now
                 ? "message.thormod.deadpool.on" : "message.thormod.deadpool.off"), true);
-        return now;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -92,6 +99,7 @@ public final class DeadpoolManager {
         p.removeEffect(MobEffects.WITHER);
 
         Injury kind = classify(source);
+        clearArrow(p);
         int total = kind.scene + ThorConfig.REGEN_SECONDS.get() * 20;
         CompoundTag data = p.getPersistentData();
         data.putInt(INJURY, kind.ordinal());
@@ -120,6 +128,72 @@ public final class DeadpoolManager {
             ACTORS.put(p.getUUID(), new Actor(mob.getUUID(), anchor, yaw + 180));
         }
         sync(p, true, attackerId, yaw);
+        ail(p, ModRegistry.PAIN.get(), kind.scene + 100);
+        if (kind == Injury.HEADLESS || kind == Injury.FLATTENED || kind == Injury.SHOCKED
+                || kind == Injury.KNOCKED_OUT || kind == Injury.BLOWN_APART) {
+            ail(p, ModRegistry.DIZZY.get(), kind.scene + 160);
+        }
+        if (kind == Injury.DROWNED || kind == Injury.SUFFOCATED || kind == Injury.STARVED
+                || kind == Injury.SHOCKED || kind == Injury.KNOCKED_OUT) {
+            ail(p, ModRegistry.BLURRED.get(), kind.scene + 120);
+        }
+    }
+
+    private static void ail(ServerPlayer p, MobEffect effect, int ticks) {
+        p.addEffect(new MobEffectInstance(effect, ticks, 0, false, false, true));
+    }
+
+    // ---- headshot ----
+
+    public static final int DAZED_TICKS = 100;
+    public static final int ARROW_TICKS = 140;
+    private static final String ARROW_AGE = "thormod.arrowAge";
+    private static final String ARROW_SIDE = "thormod.arrowSide";
+
+    private static boolean arrowed(ServerPlayer p) {
+        return p.getPersistentData().contains(ARROW_AGE);
+    }
+
+    private static void clearArrow(ServerPlayer p) {
+        if (!arrowed(p)) return;
+        p.getPersistentData().remove(ARROW_AGE);
+        Net.headArrow(p, -1, 0);
+    }
+
+    /** An arrow to the head does not kill: it sticks, dazes, and is pulled out by hand. */
+    private static boolean headshot(ServerPlayer p, DamageSource source, float amount) {
+        if (!(source.getDirectEntity() instanceof AbstractArrow arrow) || injury(p) != Injury.NONE || arrowed(p)) {
+            return false;
+        }
+        Vec3 motion = arrow.getDeltaMovement();
+        Vec3 from = arrow.position().subtract(motion);
+        Vec3 hit = p.getBoundingBox().inflate(0.3).clip(from, arrow.position().add(motion.scale(2)))
+                .orElse(arrow.position());
+        if (hit.y < p.getEyeY() - 0.25) return false;
+        Vec3 toward = motion.scale(-1); // where it came from
+        double angle = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-toward.x, toward.z)) - p.getYHeadRot());
+        // 0 front, 1 back, 2 left, 3 right
+        int side = Math.abs(angle) < 50 ? 0 : Math.abs(angle) > 130 ? 1 : angle < 0 ? 2 : 3;
+        if (side == 0 && p.isBlocking()) return false;
+
+        arrow.discard();
+        p.setHealth(Math.max(2, p.getHealth() - Math.min(amount, 6)));
+        p.stopUsingItem();
+        p.getPersistentData().putInt(ARROW_AGE, 0);
+        p.getPersistentData().putInt(ARROW_SIDE, side);
+        AbilityManager.interrupt(p);
+        ail(p, ModRegistry.DIZZY.get(), DAZED_TICKS + 30);
+        ail(p, ModRegistry.BLURRED.get(), DAZED_TICKS + 20);
+        p.playSound(SoundEvents.ARROW_HIT, 1.2F, 0.6F);
+        Net.headArrow(p, side, 0);
+        return true;
+    }
+
+    private static void tickArrow(ServerPlayer p) {
+        if (!arrowed(p)) return;
+        int age = p.getPersistentData().getInt(ARROW_AGE) + 1;
+        if (age >= ARROW_TICKS) p.getPersistentData().remove(ARROW_AGE);
+        else p.getPersistentData().putInt(ARROW_AGE, age);
     }
 
     /** Keeps the attacker planted and facing its victim until the scene is over. */
@@ -167,6 +241,11 @@ public final class DeadpoolManager {
     private static void heal(ServerPlayer p) {
         CompoundTag data = p.getPersistentData();
         if (injury(p).crawls) p.setForcedPose(null);
+        if (injury(p) != Injury.NONE) {
+            p.removeEffect(ModRegistry.PAIN.get());
+            p.removeEffect(ModRegistry.DIZZY.get());
+            p.removeEffect(ModRegistry.BLURRED.get());
+        }
         ACTORS.remove(p.getUUID());
         data.remove(INJURY);
         data.remove(LEFT);
@@ -191,6 +270,7 @@ public final class DeadpoolManager {
             Net.arrowOut(p);
         }
 
+        tickArrow(p);
         Injury kind = injury(p);
         if (kind == Injury.NONE) return;
         int left = p.getPersistentData().getInt(LEFT) - 1;
@@ -216,6 +296,11 @@ public final class DeadpoolManager {
     // While regrowing, nothing can finish the job.
     @SubscribeEvent
     public static void onAttacked(LivingAttackEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && hasPowers(p) && !p.isCreative() && !p.isSpectator()
+                && headshot(p, event.getSource(), event.getAmount())) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getEntity() instanceof ServerPlayer p && injury(p) != Injury.NONE
                 && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             event.setCanceled(true);
@@ -226,6 +311,7 @@ public final class DeadpoolManager {
 
     /** Nothing can be held or used with a hand that has not grown back. */
     private static boolean handBusy(ServerPlayer p, InteractionHand hand) {
+        if (arrowed(p)) return true;
         Injury kind = injury(p);
         if (kind == Injury.NONE) return false;
         CompoundTag data = p.getPersistentData();
@@ -275,7 +361,12 @@ public final class DeadpoolManager {
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) sync(p, false, -1, 0);
+        if (event.getEntity() instanceof ServerPlayer p) {
+            sync(p, false, -1, 0);
+            if (arrowed(p)) {
+                Net.headArrow(p, p.getPersistentData().getInt(ARROW_SIDE), p.getPersistentData().getInt(ARROW_AGE));
+            }
+        }
     }
 
     @SubscribeEvent

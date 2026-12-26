@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class Net {
-    private static final String VERSION = "4";
+    private static final String VERSION = "5";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ThorMod.id("main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -119,6 +119,24 @@ public final class Net {
         }
     }
 
+    public record HeadArrow(int entityId, int side, int age) {
+        void write(FriendlyByteBuf b) {
+            b.writeVarInt(entityId);
+            b.writeVarInt(side);
+            b.writeVarInt(age);
+        }
+
+        static HeadArrow read(FriendlyByteBuf b) {
+            return new HeadArrow(b.readVarInt(), b.readVarInt(), b.readVarInt());
+        }
+
+        void handle(Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> DeadpoolClient.headArrow(this)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
     public record Effect(EffectType type, WeaponType weapon, int sourceId, Vec3 pos, float radius, int[] targets) {
         void write(FriendlyByteBuf b) {
             b.writeEnum(type);
@@ -154,6 +172,8 @@ public final class Net {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(5, ArrowOut.class, ArrowOut::write, ArrowOut::read, ArrowOut::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(6, HeadArrow.class, HeadArrow::write, HeadArrow::read, HeadArrow::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(3, Cooldown.class, Cooldown::write, Cooldown::read, Cooldown::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
@@ -164,6 +184,11 @@ public final class Net {
 
     public static void deadpoolTo(ServerPlayer viewer, Deadpool message) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), message);
+    }
+
+    public static void headArrow(ServerPlayer p, int side, int age) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p),
+                new HeadArrow(p.getId(), side, age));
     }
 
     public static void arrowOut(ServerPlayer p) {

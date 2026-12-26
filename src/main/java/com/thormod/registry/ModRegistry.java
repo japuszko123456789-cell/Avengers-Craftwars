@@ -9,6 +9,8 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
@@ -34,7 +36,25 @@ public final class ModRegistry {
     public static final RegistryObject<Item> MJOLNIR =
             ITEMS.register("mjolnir", () -> new ThorWeaponItem(WeaponType.MJOLNIR));
     public static final RegistryObject<Item> SERUM =
-            ITEMS.register("deadpool_serum", com.thormod.deadpool.SerumItem::new);
+            ITEMS.register("deadpool_serum", () -> new com.thormod.deadpool.SyringeItem(true));
+    public static final RegistryObject<Item> EMPTY_SYRINGE =
+            ITEMS.register("empty_syringe", () -> new com.thormod.deadpool.SyringeItem(false));
+
+    private static final DeferredRegister<MobEffect> EFFECTS =
+            DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, ThorMod.ID);
+    public static final RegistryObject<MobEffect> DIZZY = effect("dizziness", 0xF2D24B);
+    public static final RegistryObject<MobEffect> BLURRED = effect("blurred_vision", 0x8FB8D8);
+    public static final RegistryObject<MobEffect> PAIN = effect("phantom_pain", 0xC0202C);
+
+    private static RegistryObject<MobEffect> effect(String name, int color) {
+        return EFFECTS.register(name, () -> new Ailment(color));
+    }
+
+    private static final class Ailment extends MobEffect {
+        private Ailment(int color) {
+            super(MobEffectCategory.HARMFUL, color);
+        }
+    }
 
     public static final RegistryObject<EntityType<ThrownWeaponEntity>> THROWN_WEAPON =
             ENTITIES.register("thrown_weapon", () -> EntityType.Builder
@@ -67,6 +87,7 @@ public final class ModRegistry {
                     .displayItems((params, out) -> {
                         out.accept(MJOLNIR.get());
                         out.accept(SERUM.get());
+                        out.accept(EMPTY_SYRINGE.get());
                     }).build());
 
     private static RegistryObject<SoundEvent> sound(String name) {
@@ -75,6 +96,7 @@ public final class ModRegistry {
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
+        EFFECTS.register(bus);
         ENTITIES.register(bus);
         SOUNDS.register(bus);
         PARTICLES.register(bus);

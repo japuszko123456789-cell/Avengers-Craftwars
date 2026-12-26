@@ -55,6 +55,12 @@ public enum Injury {
         this.reach = reach;
     }
 
+    /** Cannot even crawl: the body goes limp. */
+    public boolean limp() {
+        return this == BLOWN_APART || this == KNOCKED_OUT || this == DROWNED || this == SHOCKED
+                || this == SUFFOCATED || this == STARVED;
+    }
+
     public boolean lost(int part) {
         return (parts & part) != 0;
     }

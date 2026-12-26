@@ -16,6 +16,9 @@ public final class ThorConfig {
     public static final ForgeConfigSpec.DoubleValue CAMERA_SHAKE;
     public static final ForgeConfigSpec.DoubleValue SOUND_VOLUME;
     public static final ForgeConfigSpec.IntValue DOUBLE_TAP_TICKS;
+    public static final int NEVER = 321;
+    public static final ForgeConfigSpec.IntValue PART_SECONDS;
+    public static final ForgeConfigSpec.BooleanValue SCREEN_EFFECTS;
 
     static {
         ForgeConfigSpec.Builder s = new ForgeConfigSpec.Builder();
@@ -33,6 +36,9 @@ public final class ThorConfig {
         SOUND_VOLUME = c.defineInRange("soundVolume", 1.0, 0.0, 2.0);
         DOUBLE_TAP_TICKS = c.comment("Ticks allowed between two jump presses")
                 .defineInRange("doubleTapTicks", 7, 3, 20);
+        PART_SECONDS = c.comment("Seconds before body parts vanish. 0 = none, 321 = never")
+                .defineInRange("partSeconds", 30, 0, NEVER);
+        SCREEN_EFFECTS = c.comment("Blur, swaying and red edges").define("screenEffects", true);
         CLIENT_SPEC = c.build();
     }
 
