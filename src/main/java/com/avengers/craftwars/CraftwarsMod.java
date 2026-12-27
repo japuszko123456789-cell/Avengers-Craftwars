@@ -18,13 +18,18 @@ public class CraftwarsMod {
 
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     public static final RegistryObject<Item> SYRINGE = ITEMS.register("spider_syringe",
-            () -> new SyringeItem(new Item.Properties().stacksTo(1)));
+            () -> new SyringeItem(new Item.Properties().stacksTo(1), false));
+    public static final RegistryObject<Item> EMPTY_SYRINGE = ITEMS.register("empty_syringe",
+            () -> new SyringeItem(new Item.Properties().stacksTo(1), true));
 
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("spiderman", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.avengerscraftwars.spiderman"))
             .icon(() -> new ItemStack(SYRINGE.get()))
-            .displayItems((params, out) -> out.accept(SYRINGE.get()))
+            .displayItems((params, out) -> {
+                out.accept(SYRINGE.get());
+                out.accept(EMPTY_SYRINGE.get());
+            })
             .build());
 
     public CraftwarsMod() {

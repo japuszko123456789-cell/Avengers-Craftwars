@@ -3,13 +3,13 @@ package com.avengers.craftwars;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
-/** Animated ability bar in the bottom right: slides in, fills up, pops when ready. */
+/** Big inventory-style ability slots, a key guide above them and the web length ring. */
 public class Hud implements IGuiOverlay {
+    private static final int SLOT = 40, STEP = 43;
     private final int[] readyAt = new int[Ability.values().length];
     private final boolean[] cooling = new boolean[Ability.values().length];
     private int shownAt = -1;
@@ -24,8 +24,21 @@ public class Hud implements IGuiOverlay {
         if (shownAt < 0) shownAt = ClientData.ticks;
         float time = ClientData.ticks + partialTick;
         Font font = mc.font;
-        int x = width - 4 * 30 - 6;
-        int baseY = height - (width < 480 ? 74 : 40);
+        int left0 = width - 4 * STEP - 3;
+        int x = left0;
+        // lift the bar above the hotbar on narrow screens
+        int baseY = height - (width / 2 + 100 > left0 ? 98 : SLOT + 6);
+
+        // guide
+        String suit = "[" + name(ClientSetup.SUIT) + "] " + (Power.suited(mc.player) ? "Take off suit" : "Put on suit");
+        String mask = "[" + name(ClientSetup.MASK) + "] " + (Power.masked(mc.player) ? "Take off mask" : "Put on mask");
+        String more = "[" + name(ClientSetup.EMOTE) + "] Emotes   [" + name(ClientSetup.MENU) + "] Menu";
+        int top = baseY - 46;
+        McGui.panel(g, left0, top, width - 6, top + 31);
+        g.drawString(font, suit, left0 + 6, top + 4, 0x303030, false);
+        if (Power.suited(mc.player)) g.drawString(font, mask, left0 + 90, top + 4, 0x303030, false);
+        g.drawString(font, more, left0 + 6, top + 18, 0x303030, false);
+
         for (Ability a : Ability.values()) {
             int i = a.ordinal();
             int left = ClientData.COOLDOWN[i];
@@ -40,59 +53,54 @@ public class Hud implements IGuiOverlay {
                     || a == Ability.BARRIER && ClientData.TETHERS.containsKey(mc.player.getUUID());
 
             g.pose().pushPose();
-            g.pose().translate(x + 14, baseY + 14 + (1 - in * in) * 60 - (active ? 4 : 0), 0);
-            float scale = 1 + pop * 0.3f;
+            g.pose().translate(x + SLOT / 2f, baseY + SLOT / 2f + (1 - in * in) * 70 - (active ? 4 : 0), 0);
+            float scale = 1 + pop * 0.2f;
             g.pose().scale(scale, scale, 1);
-            g.pose().translate(-14, -14, 0);
-            tile(g, 0, 0, a, left, time);
+            g.pose().translate(-SLOT / 2f, -SLOT / 2f, 0);
+            slot(g, 0, 0, SLOT, a, left, active);
+            g.pose().translate(0, 0, 200);
             if (left > 0) {
                 String text = left >= 100 ? String.valueOf(left / 20) : String.format("%.1f", left / 20f);
-                g.pose().translate(0, 0, 200);
-                g.drawCenteredString(font, text, 14, 10, 0xFFFFFF);
+                g.drawCenteredString(font, text, SLOT / 2, SLOT / 2 - 4, 0xFFFFFF);
+            }
+            g.drawString(font, name(ClientSetup.KEYS[i]), 3, 3, 0xFFFFFF);
+            if (a == Ability.BARRIER) { // like an item count
+                String count = String.valueOf(ClientData.barriers.size());
+                g.drawString(font, count, SLOT - 3 - font.width(count), 3, 0xFFFF55);
             }
             g.pose().popPose();
-
-            String key = ClientSetup.KEYS[i].getTranslatedKeyMessage().getString();
-            g.drawCenteredString(font, key, x + 14, baseY - 11 - (active ? 4 : 0), active ? 0xFFDD55 : 0xFFFFFF);
-            if (a == Ability.BARRIER) {
-                for (int n = 0; n < 5; n++) {
-                    g.fill(x + 2 + n * 5, baseY + 30, x + 6 + n * 5, baseY + 33,
-                            n < ClientData.barriers.size() ? 0xFFFFFFFF : 0x60FFFFFF);
-                }
-            }
-            x += 30;
+            x += STEP;
         }
-        float speed = Motion.speed(mc.player, partialTick);
-        if (speed > 0.05f) { // swing speed meter under the crosshair
-            int w = (int) (speed / 1.6f * 60);
-            g.fill(width / 2 - 31, height / 2 + 14, width / 2 + 31, height / 2 + 18, 0x80000000);
-            g.fill(width / 2 - w / 2, height / 2 + 15, width / 2 + w / 2, height / 2 + 17,
-                    speed > 1.1f ? 0xFFFF3344 : 0xFFFFFFFF);
-        }
+        ring(g, font, width, height);
     }
 
-    public static void tile(GuiGraphics g, int x, int y, Ability a, int left, float time) {
-        boolean ready = left <= 0;
-        int glow = (int) (150 + 105 * Math.abs(Math.sin(time * 0.08 + a.ordinal())));
-        int border = ready ? 0xFF000000 | glow << 16 | 0x2030 : 0xFF45455A;
-        // cut corners
-        g.fill(x + 3, y, x + 25, y + 28, border);
-        g.fill(x, y + 3, x + 28, y + 25, border);
-        g.fill(x + 1, y + 1, x + 27, y + 27, border);
-        g.fillGradient(x + 2, y + 2, x + 26, y + 26, ready ? 0xFF2A4296 : 0xFF202438, 0xFF0A0E22);
-        ResourceLocation icon = new ResourceLocation(CraftwarsMod.ID, "textures/gui/" + a.icon + ".png");
-        g.blit(icon, x + 6, y + 6, 16, 16, 0f, 0f, 16, 16, 16, 16);
-        if (!ready) { // clock-style sweep
-            float fraction = Math.min(1, left / (float) a.cooldown);
+    /** Ring of pixel blocks round the crosshair: the fuller it is, the closer you have pulled. */
+    private static void ring(GuiGraphics g, Font font, int width, int height) {
+        float pulled = ClientEvents.pulled();
+        if (pulled < 0) return;
+        final int blocks = 24;
+        for (int i = 0; i < blocks; i++) {
+            double a = i * Math.PI * 2 / blocks;
+            int x = width / 2 + (int) Math.round(Math.sin(a) * 18), y = height / 2 - (int) Math.round(Math.cos(a) * 18);
+            boolean on = i < Math.round(pulled * blocks);
+            g.fill(x - 2, y - 2, x + 2, y + 2, 0xFF000000);
+            g.fill(x - 1, y - 1, x + 1, y + 1, on ? 0xFFFF3344 : 0xFF9A9A9A);
+        }
+        g.drawCenteredString(font, ClientEvents.ropeText(), width / 2, height / 2 + 24, 0xFFFFFF);
+    }
+
+    private static String name(net.minecraft.client.KeyMapping key) {
+        return key.getTranslatedKeyMessage().getString();
+    }
+
+    public static void slot(GuiGraphics g, int x, int y, int size, Ability a, int left, boolean active) {
+        McGui.slot(g, x, y, size, active ? 0xFFFFFF55 : left > 0 ? 0xFF000000 : 0xFFD32030);
+        McGui.icon(g, a.icon, x + 2, y + 2, size - 4);
+        if (left > 0) { // grey shutter draining downwards
+            int shut = Mth.ceil((size - 4) * Math.min(1f, left / (float) a.cooldown));
             g.pose().pushPose();
             g.pose().translate(0, 0, 180);
-            for (int px = 2; px < 26; px += 2) {
-                for (int py = 2; py < 26; py += 2) {
-                    double angle = Math.atan2(px - 13, -(py - 13)) / (Math.PI * 2);
-                    if (angle < 0) angle += 1;
-                    if (angle > 1 - fraction) g.fill(x + px, y + py, x + px + 2, y + py + 2, 0xB0000000);
-                }
-            }
+            g.fill(x + 2, y + size - 2 - shut, x + size - 2, y + size - 2, 0xB0202020);
             g.pose().popPose();
         }
     }

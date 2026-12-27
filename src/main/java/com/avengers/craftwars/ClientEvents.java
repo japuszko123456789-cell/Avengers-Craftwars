@@ -15,7 +15,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -41,6 +40,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        Emotes.stop();
         ClientData.clear();
         cocoonLook = null;
         Ropes.clear();
@@ -68,6 +68,11 @@ public final class ClientEvents {
         freeze(player);
         webFlakes(mc);
         landing(player);
+        while (ClientSetup.EMOTE.consumeClick()) {
+            if (!Power.has(player)) continue;
+            if (ClientData.EMOTES.containsKey(player.getUUID())) Emotes.stop(); else mc.setScreen(new EmoteScreen());
+        }
+        Emotes.tick(mc, player);
         boolean able = Power.has(player) && !player.isSpectator() && player.isAlive() && !ClientData.cocooned(player);
         if (able) {
             while (ClientSetup.MASK.consumeClick()) Network.send(new Network.Toggle(Power.MASK_OFF));
@@ -309,10 +314,17 @@ public final class ClientEvents {
         if (anchor == null) return;
         rope = Math.max(2.5, Math.min(firedLength, rope - event.getScrollDelta() * 1.2));
         event.setCanceled(true); // do not switch hotbar slots
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player != null) {
-            player.displayClientMessage(Component.literal(String.format("Web length %.0f / %.0f", rope, firedLength)), true);
-        }
+    }
+    }
+
+    /** How far you have reeled in, 0..1, or -1 when not swinging. */
+    public static float pulled() {
+        if (anchor == null || firedLength <= 2.5) return anchor == null ? -1 : 1;
+        return (float) Math.max(0, Math.min(1, (firedLength - rope) / (firedLength - 2.5)));
+    }
+
+    public static String ropeText() {
+        return String.format("%.0f / %.0f", rope, firedLength);
     }
 
     /** Cocooned players cannot move. */
@@ -330,6 +342,25 @@ public final class ClientEvents {
     public static void world(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         WorldRender.render(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        PoseStack pose = event.getPoseStack();
+        Vec3 camera = event.getCamera().getPosition();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        pose.pushPose();
+        pose.translate(-camera.x, -camera.y, -camera.z);
+        for (AbstractClientPlayer p : mc.level.players()) {
+            ClientData.Emote emote = ClientData.EMOTES.get(p.getUUID());
+            Vec3 top = emote != null && emote.id() == Emotes.HANG ? Emotes.ceiling(p) : null;
+            if (top == null) continue;
+            Vec3 front = Vec3.directionFromRotation(0, p.yBodyRot).scale(0.5);
+            Vec3 hands = p.getPosition(event.getPartialTick()).add(front).add(0, 0.45 + hangLift(p), 0);
+            Vec3 above = new Vec3(hands.x, top.y, hands.z);
+            Quads.tube(pose, Quads.rope(buffers, 0), new Vec3[]{above, hands}, new double[]{0.12, 0.12}, 0x00D000F0);
+            Quads.splat(pose, buffers, above, new Vec3(0, -1, 0), 0.9, 0, 0x00D000F0);
+        }
+        buffers.endBatch();
+        pose.popPose();
     }
 
     /** Cocooned creatures cannot turn, but they thrash in bursts. */
@@ -362,9 +393,18 @@ public final class ClientEvents {
         pose.pushPose();
         float roll = rollProgress(event.getEntity(), event.getPartialTick());
         if (roll >= 0) pose.translate(0, -0.45 * Math.sin(Math.PI * roll), 0); // close to the floor
+        ClientData.Emote emote = ClientData.EMOTES.get(event.getEntity().getUUID());
+        if (emote != null && emote.id() == Emotes.HANG) pose.translate(0, hangLift(event.getEntity()), 0);
+        if (emote != null && emote.id() == Emotes.LANDING) pose.translate(0, -0.45, 0);
         pose.translate(0, 0.9, 0);
         pose.mulPose(Motion.tilt(event.getEntity(), event.getPartialTick()));
         pose.translate(0, -0.9, 0);
+    }
+
+    /** How far off the floor you hang. */
+    private static double hangLift(Player player) {
+        Vec3 top = Emotes.ceiling(player);
+        return top == null ? 0 : Math.max(0.2, Math.min(1.0, top.y - player.getY() - 2.4));
     }
 
     @SubscribeEvent
@@ -372,19 +412,15 @@ public final class ClientEvents {
         event.getPoseStack().popPose();
     }
 
-    @SubscribeEvent
+    /** The camera follows your head through leans, flips and rolls. */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void cameraLean(ViewportEvent.ComputeCameraAngles event) {
-        float roll = Motion.roll((float) event.getPartialTick());
-        if (roll != 0) event.setRoll(event.getRoll() + roll);
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player != null && Hands.firstPersonEntity(player)) { // your view dips as you roll
-            float t = rollProgress(player, (float) event.getPartialTick());
-            if (t >= 0) {
-                float dip = (float) Math.sin(Math.PI * t);
-                event.setPitch(event.getPitch() + dip * 40);
-                event.setRoll(event.getRoll() + dip * 10);
-            }
-        }
+        float[] head = Motion.camera((float) event.getPartialTick());
+        event.setPitch(event.getPitch() + head[0]);
+        event.setRoll(event.getRoll() + head[1]);
+        Cam.yaw = event.getYaw();
+        Cam.pitch = event.getPitch();
+        Cam.roll = event.getRoll();
     }
 
     @SubscribeEvent
@@ -397,17 +433,12 @@ public final class ClientEvents {
         Motion.worldFov = event.getFOV();
     }
 
-    /** Hide the normal skin; SuitLayer draws the suit instead. Armor and items still show. */
+    /** Hide the vanilla model; SuitLayer redraws it posed. Armor and items still show. */
     @SubscribeEvent
     public static void hideSkin(RenderPlayerEvent.Pre event) {
         Player player = event.getEntity();
-        if (Power.suited(player) && !player.isInvisible()) {
-            PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
-            model.setAllVisible(false);
-            if (!Power.masked(player)) { // mask off: your own face
-                model.head.visible = true;
-                model.hat.visible = player.isModelPartShown(PlayerModelPart.HAT);
-            }
+        if (Power.has(player) && !player.isInvisible() && !player.isSpectator()) {
+            event.getRenderer().getModel().setAllVisible(false);
         }
     }
 
@@ -415,7 +446,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void hands(RenderHandEvent event) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !Power.has(player) || SuitLayer.model == null) return;
+        if (player == null || !Power.has(player) || SuitLayer.wide == null) return;
         ClientData.Act act = ClientData.act(player);
         boolean swinging = ClientData.SWINGS.containsKey(player.getUUID());
         boolean tether = ClientData.TETHERS.containsKey(player.getUUID());
@@ -440,7 +471,7 @@ public final class ClientEvents {
         float reach = dir.length();
         dir.normalize();
 
-        PlayerModel<AbstractClientPlayer> model = SuitLayer.model;
+        PlayerModel<AbstractClientPlayer> model = SuitLayer.modelFor(player);
         var part = right ? model.rightArm : model.leftArm;
         var sleeve = right ? model.rightSleeve : model.leftSleeve;
         for (var p : new net.minecraft.client.model.geom.ModelPart[]{part, sleeve}) {
@@ -465,7 +496,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void restingArm(RenderArmEvent event) {
         AbstractClientPlayer player = event.getPlayer();
-        PlayerModel<AbstractClientPlayer> model = SuitLayer.model;
+        PlayerModel<AbstractClientPlayer> model = SuitLayer.wide;
         if (!Power.suited(player) || model == null) return;
         boolean right = event.getArm() == HumanoidArm.RIGHT;
         var arm = right ? model.rightArm : model.leftArm;

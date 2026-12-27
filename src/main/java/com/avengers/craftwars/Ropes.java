@@ -62,6 +62,12 @@ public final class Ropes {
         r.width = 0.13;
         r.wall = surface(mc.level, to);
         r.life = 70;
+        ClientData.Act act = ClientData.act(player);
+        if (act != null && act.type() == Abilities.ANIM_COCOON) { // quick clean zips
+            r.life = 14;
+            r.width = 0.09;
+            r.wall = null;
+        }
         LOOSE.add(r);
     }
 

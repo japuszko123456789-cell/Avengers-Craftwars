@@ -17,10 +17,8 @@ public final class Hands {
 
     /** A world direction as seen on your screen: x right, y up, z towards you. */
     public static Vec3 toView(Vec3 d, float partial) {
-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        Vector3f f = d.toVector3f();
-        double x = -f.dot(camera.getLeftVector()), y = f.dot(camera.getUpVector()), z = -f.dot(camera.getLookVector());
-        double r = Math.toRadians(Motion.roll(partial));
+        double x = -d.dot(Cam.left()), y = d.dot(Cam.up()), z = -d.dot(Cam.look());
+        double r = Math.toRadians(Cam.roll);
         return new Vec3(x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r), z);
     }
 
@@ -48,17 +46,15 @@ public final class Hands {
     public static Vec3 world(Player p, boolean right, float partial) {
         Minecraft mc = Minecraft.getInstance();
         if (firstPersonEntity(p)) {
-            Camera camera = mc.gameRenderer.getMainCamera();
-            Vector3f look = camera.getLookVector(), up = camera.getUpVector(), left = camera.getLeftVector();
             Vec3 v = view(p, right, partial);
-            double r = Math.toRadians(Motion.roll(partial));
+            double r = Math.toRadians(Cam.roll);
             double x = v.x * Math.cos(r) + v.y * Math.sin(r), y = -v.x * Math.sin(r) + v.y * Math.cos(r);
             // The hand is drawn with a 70 degree view, the world with a wider one
             double k = Math.tan(Math.toRadians(Motion.worldFov) / 2) / Math.tan(Math.toRadians(35));
-            return camera.getPosition()
-                    .add(new Vec3(left.x(), left.y(), left.z()).scale(-x * k))
-                    .add(new Vec3(up.x(), up.y(), up.z()).scale(y * k))
-                    .add(new Vec3(look.x(), look.y(), look.z()).scale(-v.z));
+            return Cam.position()
+                    .add(Cam.left().scale(-x * k))
+                    .add(Cam.up().scale(y * k))
+                    .add(Cam.look().scale(-v.z));
         }
         float body = Mth.rotLerp(partial, p.yBodyRotO, p.yBodyRot);
         Vec3 forward = Vec3.directionFromRotation(0, body);

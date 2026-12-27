@@ -84,6 +84,13 @@ public final class Motion {
         float t = (ClientData.ticks - s.flipStart + partial) / 14f;
         float roll = ClientEvents.rollProgress(p, partial);
         if (roll >= 0) t = roll; // landing roll
+        ClientData.Emote emote = ClientData.EMOTES.get(p.getUUID());
+        if (emote != null && emote.id() == Emotes.HANG) { // upside down, swaying a little
+            Vec3 f = Vec3.directionFromRotation(0, p.yBodyRot);
+            float sway = Mth.sin((ClientData.ticks + partial) * 0.06f) * 0.07f;
+            float turn = Math.min(1, (ClientData.ticks - emote.start() + partial) / 10f);
+            return new Quaternionf().rotationAxis(Mth.PI * turn + sway, (float) f.x, 0, (float) f.z);
+        }
         if (t >= 0 && t < 1) { // somersault
             float ease = t * t * (3 - 2 * t);
             Vec3 f = Vec3.directionFromRotation(0, p.yBodyRot);
@@ -97,14 +104,27 @@ public final class Motion {
         return Mth.lerp(partial, s.oldSpeed, s.speed);
     }
 
-    /** Camera lean in degrees for your own view. */
-    public static float roll(float partial) {
+    /**
+     * How your head is turned by the body: {pitch, roll} in degrees. The camera copies it.
+     */
+    public static float[] camera(float partial) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.getCameraEntity() != mc.player || !mc.options.getCameraType().isFirstPerson()) return 0;
+        float[] out = {0, 0};
+        if (mc.player == null || mc.getCameraEntity() != mc.player || !mc.options.getCameraType().isFirstPerson()) return out;
         State s = of(mc.player);
         Vec3 up = s.oldUp.lerp(s.up, partial);
         Vec3 f = Vec3.directionFromRotation(0, mc.player.getViewYRot(partial));
         double side = up.x * -f.z + up.z * f.x;
-        return (float) Mth.clamp(side * (s.wall ? 24 : 18), -20, 20);
+        double forward = up.x * f.x + up.z * f.z;
+        out[0] = (float) Mth.clamp(forward * 28, -25, 25);
+        out[1] = (float) Mth.clamp(side * (s.wall ? 45 : 32), -38, 38);
+
+        float flip = (ClientData.ticks - s.flipStart + partial) / 14f;
+        float roll = ClientEvents.rollProgress(mc.player, partial);
+        float t = roll >= 0 ? roll : flip;
+        if (t >= 0 && t < 1) {
+            out[0] += Cam.spin ? t * t * (3 - 2 * t) * 360 : (float) Math.sin(Math.PI * t) * 30;
+        }
+        return out;
     }
 }

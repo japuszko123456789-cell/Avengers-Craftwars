@@ -1,5 +1,7 @@
 package com.avengers.craftwars;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 
@@ -26,8 +28,28 @@ public final class Power {
         return !player.level().noCollision(player, player.getBoundingBox().inflate(0.08, -0.1, 0.08));
     }
 
+    private static boolean tallWall(Player player) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            double reach = player.getBbWidth() / 2 + 0.12;
+            for (double height : new double[]{0.2, 1.0, 1.7}) {
+                BlockPos at = BlockPos.containing(player.getX() + d.getStepX() * reach, player.getY() + height,
+                        player.getZ() + d.getStepZ() * reach);
+                if (!solid(player, at)) continue;
+                int tall = 1;
+                for (int i = 1; i < 3 && solid(player, at.above(i)); i++) tall++;
+                for (int i = 1; i < 3 && solid(player, at.below(i)); i++) tall++;
+                if (tall >= 3) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean solid(Player player, BlockPos pos) {
+        return !player.level().getBlockState(pos).getCollisionShape(player.level(), pos).isEmpty();
+    }
+
     public static boolean climbing(Player player) {
         return has(player) && !player.onGround() && !player.isInWater() && !player.isPassenger()
-                && !player.getAbilities().flying && !player.isFallFlying() && touchingWall(player);
+                && !player.getAbilities().flying && !player.isFallFlying() && touchingWall(player) && tallWall(player);
     }
 }

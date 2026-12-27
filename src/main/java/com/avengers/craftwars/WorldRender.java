@@ -122,33 +122,28 @@ public final class WorldRender {
         }
     }
 
-    /** A few thick loops round a cocooned creature; they snap off one by one. */
+    /** Cobweb glued round the feet, built like the vanilla cobweb block: flat planes and straight strands. */
     private static void wraps(Minecraft mc, PoseStack pose, MultiBufferSource buffers, LivingEntity e, float partial) {
         int stage = CocoonLayer.stage(ClientData.web(e));
-        VertexConsumer out = Quads.rope(buffers, stage);
         int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(e.getEyePosition()));
         Vec3 base = e.getPosition(partial);
-        double r = e.getBbWidth() * 0.62, h = e.getBbHeight();
-        for (int loop = 0; loop < 4 - stage; loop++) {
-            double y = h * (0.2 + loop * 0.17);
-            Vec3 last = null;
-            for (int i = 0; i <= 8; i++) {
-                double a = i * Math.PI / 4 + e.getId();
-                Vec3 next = base.add(Math.cos(a) * r, y + Math.sin(a + loop) * h * 0.06, Math.sin(a) * r);
-                if (last != null) Quads.beam(pose, out, last, next, 0.11, light);
-                last = next;
+        double r = e.getBbWidth() / 2 + 0.35, h = Math.min(0.8, e.getBbHeight() * 0.45);
+
+        VertexConsumer net = Quads.net(buffers, stage);
+        for (int side = -1; side <= 1; side += 2) { // two crossed upright planes
+            Vec3 a = base.add(-r, 0, -r * side), b = base.add(r, 0, r * side);
+            Quads.quad(pose, net, a.add(0, h, 0), b.add(0, h, 0), b, a, 0, 0, 1, 1, light, 255);
+        }
+        double s = r + 0.25; // square sheet on the floor
+        Quads.quad(pose, net, base.add(-s, 0.02, -s), base.add(s, 0.02, -s), base.add(s, 0.02, s), base.add(-s, 0.02, s),
+                0, 0, 1, 1, light, 255);
+
+        VertexConsumer rope = Quads.rope(buffers, stage);
+        double in = e.getBbWidth() / 2;
+        for (int x = -1; x <= 1; x += 2) {
+            for (int z = -1; z <= 1; z += 2) {
+                Quads.beam(pose, rope, base.add(in * x, h, in * z), base.add((r + 0.3) * x, 0.03, (r + 0.3) * z), 0.09, light);
             }
-        }
-        for (int i = 0; i < 4 - stage; i++) { // feet of the glue lines
-            double a = i * Math.PI / 2 + e.getId();
-            Quads.splat(pose, buffers, base.add(Math.cos(a) * (r + 0.5), 0, Math.sin(a) * (r + 0.5)),
-                    new Vec3(0, 1, 0), 0.55, stage, light);
-        }
-        out = Quads.rope(buffers, stage);
-        for (int i = 0; i < 4 - stage; i++) { // glued to the ground
-            double a = i * Math.PI / 2 + e.getId();
-            Vec3 foot = base.add(Math.cos(a) * (r + 0.5), 0.04, Math.sin(a) * (r + 0.5));
-            Quads.beam(pose, out, base.add(Math.cos(a) * r, h * 0.35, Math.sin(a) * r), foot, 0.1, light);
         }
     }
 }

@@ -167,6 +167,7 @@ public final class Abilities {
                 to = miss.getLocation();
             }
             Network.around(p, new Network.Shot(p.getId(), to, right));
+            if (v.cocoon) Network.around(v.target, new Network.Wrap(v.target.getId(), 21 - v.shots));
             sound(p, SoundEvents.SNOWBALL_THROW, 1.3f + p.getRandom().nextFloat() * 0.4f);
             if (--v.shots == 0) {
                 if (v.cocoon) {

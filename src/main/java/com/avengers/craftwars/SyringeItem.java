@@ -11,23 +11,31 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
+/** The full syringe gives the power, the empty one sucks it back out. */
 public class SyringeItem extends Item {
-    public SyringeItem(Properties properties) {
+    private final boolean empty;
+
+    public SyringeItem(Properties properties, boolean empty) {
         super(properties);
+        this.empty = empty;
     }
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (player instanceof ServerPlayer server) {
-            boolean now = !Power.has(server);
-            Power.setFlags(server, now ? Power.POWERED : 0);
-            Network.sync(server);
-            level.playSound(null, server.blockPosition(), SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS, 1f, 1.5f);
-            server.displayClientMessage(Component.literal(now
-                    ? "Spider powers ON! H = menu, M = mask, N = suit"
-                    : "Spider powers removed."), true);
-            player.getCooldowns().addCooldown(this, 20);
+            if (Power.has(server) != empty) {
+                server.displayClientMessage(Component.literal(empty
+                        ? "There are no spider powers to remove" : "You already have spider powers"), true);
+            } else {
+                Power.setFlags(server, empty ? 0 : Power.POWERED | Power.SUIT_OFF); // suit starts off
+                Network.sync(server);
+                level.playSound(null, server.blockPosition(), SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS,
+                        1f, empty ? 0.8f : 1.5f);
+                server.displayClientMessage(Component.literal(empty
+                        ? "Spider powers removed." : "Spider powers ON! Press N to suit up."), true);
+                player.getCooldowns().addCooldown(this, 20);
+            }
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }

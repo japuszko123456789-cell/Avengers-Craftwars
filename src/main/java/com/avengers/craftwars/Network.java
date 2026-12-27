@@ -22,7 +22,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "3", "3"::equals, "3"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "4", "4"::equals, "4"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -34,7 +34,10 @@ public final class Network {
     public record Cooldown(int ability, int ticks) {}
     public record Dodge(Vec3 push) {}
     public record Tether(UUID player, boolean on, Vec3 point) {}
+    public record Wrap(int entity, int hits) {}
+    public record EmoteState(UUID player, int id) {}
     // client to server
+    public record EmoteInput(int id) {}
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
     public record Toggle(int flag) {}
@@ -98,6 +101,13 @@ public final class Network {
 
         toClient(Tether.class, (m, b) -> { b.writeUUID(m.player()); b.writeBoolean(m.on()); vec(b, m.point()); },
                 b -> new Tether(b.readUUID(), b.readBoolean(), vec(b)), m -> ClientData.tether(m));
+
+        toClient(Wrap.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeVarInt(m.hits()); },
+                b -> new Wrap(b.readVarInt(), b.readVarInt()), m -> ClientData.wrap(m));
+        toClient(EmoteState.class, (m, b) -> { b.writeUUID(m.player()); b.writeVarInt(m.id()); },
+                b -> new EmoteState(b.readUUID(), b.readVarInt()), m -> ClientData.emote(m));
+        toServer(EmoteInput.class, (m, b) -> b.writeVarInt(m.id()), b -> new EmoteInput(b.readVarInt()),
+                (p, m) -> { if (Power.has(p) || m.id() == 0) around(p, new EmoteState(p.getUUID(), m.id())); });
 
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));

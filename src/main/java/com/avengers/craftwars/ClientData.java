@@ -17,6 +17,10 @@ public final class ClientData {
     public static List<Barrier> barriers = new ArrayList<>();
     public static final Map<UUID, Vec3> TETHERS = new HashMap<>();
     private static final Map<Integer, Integer> BORN = new HashMap<>();
+    public static final Map<UUID, Emote> EMOTES = new HashMap<>();
+    public static final Map<Integer, Wrapping> WRAPPING = new HashMap<>();
+    public record Emote(int id, int start) {}
+    public record Wrapping(int hits, int until) {}
     public static Vec3 preview;
     public static int attachedAt;
     public static final int[] COOLDOWN = new int[Ability.values().length];
@@ -28,6 +32,8 @@ public final class ClientData {
     public static void clear() {
         FLAGS.clear();
         TETHERS.clear();
+        EMOTES.clear();
+        WRAPPING.clear();
         BORN.clear();
         preview = null;
         Motion.clear();
@@ -98,6 +104,21 @@ public final class ClientData {
 
     public static int barrierTicksLeft(int id) {
         return 1200 - (ticks - BORN.getOrDefault(id, ticks));
+    }
+
+    static void wrap(Network.Wrap m) {
+        WRAPPING.put(m.entity(), new Wrapping(m.hits(), ticks + 30));
+    }
+
+    public static Wrapping wrapping(Entity e) {
+        Wrapping w = WRAPPING.get(e.getId());
+        return w != null && ticks < w.until() ? w : null;
+    }
+
+    static void emote(Network.EmoteState m) {
+        LocalPlayer me = Minecraft.getInstance().player;
+        if (me != null && me.getUUID().equals(m.player())) return; // yours is handled locally
+        if (m.id() == 0) EMOTES.remove(m.player()); else EMOTES.put(m.player(), new Emote(m.id(), ticks));
     }
 
     static void tether(Network.Tether m) {
