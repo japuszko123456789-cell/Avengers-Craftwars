@@ -315,7 +315,6 @@ public final class ClientEvents {
         rope = Math.max(2.5, Math.min(firedLength, rope - event.getScrollDelta() * 1.2));
         event.setCanceled(true); // do not switch hotbar slots
     }
-    }
 
     /** How far you have reeled in, 0..1, or -1 when not swinging. */
     public static float pulled() {
