@@ -99,6 +99,8 @@ public final class Webs {
             if (e instanceof Mob mob) {
                 mob.getNavigation().stop();
                 mob.setTarget(null);
+                mob.setXxa(0);
+                mob.setZza(0);
                 if (mob.onGround()) mob.setNoAi(true); // wait until it lands, or it would float
             }
         } else {

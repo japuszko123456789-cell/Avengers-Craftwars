@@ -5,6 +5,10 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
@@ -45,13 +49,24 @@ public final class ClientSetup {
         event.registerAboveAll("abilities", new Hud());
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     @SubscribeEvent
     public static void layers(EntityRenderersEvent.AddLayers event) {
+        for (EntityType<?> type : ForgeRegistries.ENTITY_TYPES.getValues()) {
+            if (type == EntityType.PLAYER || !DefaultAttributes.hasSupplier(type)) continue;
+            try {
+                Object renderer = event.getRenderer((EntityType) type);
+                if (renderer instanceof LivingEntityRenderer living) living.addLayer(new CocoonLayer(living));
+            } catch (ClassCastException ignored) {
+                // a modded creature with an unusual renderer
+            }
+        }
         for (String skin : event.getSkins()) {
             PlayerRenderer renderer = event.getSkin(skin);
             if (renderer == null) continue;
             SuitLayer.model = new PlayerModel<>(event.getEntityModels().bakeLayer(ModelLayers.PLAYER), false);
             renderer.addLayer(new SuitLayer(renderer));
+            renderer.addLayer(new CocoonLayer<>(renderer));
         }
     }
 }

@@ -2,41 +2,77 @@ package com.avengers.craftwars;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/** Small helpers to draw fat web ribbons in the world. */
+/** Blocky 3D web pieces. Textures come in five dissolve stages: 0 fresh, 4 nearly gone. */
 public final class Quads {
-    public static void quad(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 c, Vec3 d,
-                            float u0, float v0, float u1, float v1, int light) {
-        Vec3 n = b.subtract(a).cross(d.subtract(a)).normalize();
-        point(pose, out, a, u0, v0, n, light);
-        point(pose, out, b, u1, v0, n, light);
-        point(pose, out, c, u1, v1, n, light);
-        point(pose, out, d, u0, v1, n, light);
+    public static final int FULL = 0x00F000F0;
+    private static final RenderType[] ROPE = stages("web"), NET = stages("net");
+
+    private static RenderType[] stages(String name) {
+        RenderType[] out = new RenderType[5];
+        for (int i = 0; i < 5; i++) {
+            out[i] = RenderType.entityCutoutNoCull(
+                    new ResourceLocation(CraftwarsMod.ID, "textures/" + name + "_" + i + ".png"));
+        }
+        return out;
     }
 
-    private static void point(PoseStack pose, VertexConsumer out, Vec3 p, float u, float v, Vec3 n, int light) {
+    public static VertexConsumer rope(MultiBufferSource buffers, int stage) {
+        return buffers.getBuffer(ROPE[Mth.clamp(stage, 0, 4)]);
+    }
+
+    public static VertexConsumer net(MultiBufferSource buffers, int stage) {
+        return buffers.getBuffer(NET[Mth.clamp(stage, 0, 4)]);
+    }
+
+    public static void quad(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 c, Vec3 d,
+                            float u0, float v0, float u1, float v1, int light, int shade) {
+        Vec3 n = b.subtract(a).cross(d.subtract(a)).normalize();
+        point(pose, out, a, u0, v0, n, light, shade);
+        point(pose, out, b, u1, v0, n, light, shade);
+        point(pose, out, c, u1, v1, n, light, shade);
+        point(pose, out, d, u0, v1, n, light, shade);
+    }
+
+    private static void point(PoseStack pose, VertexConsumer out, Vec3 p, float u, float v, Vec3 n,
+                              int light, int shade) {
         out.vertex(pose.last().pose(), (float) p.x, (float) p.y, (float) p.z)
-                .color(255, 255, 255, 255)
+                .color(shade, shade, shade, 255)
                 .uv(u, v)
                 .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(light)
-                .normal(pose.last().normal(), (float) n.x, Math.abs((float) n.y) + 0.5f, (float) n.z)
+                .normal(pose.last().normal(), (float) n.x * 0.3f, 1f, (float) n.z * 0.3f)
                 .endVertex();
     }
 
-    /** A thick strand made of two crossed ribbons, so it looks fat from every side. */
-    public static void strand(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, double width) {
+    /** A square bar from a to b, like a stretched block, with end caps. */
+    public static void beam(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, double width, int light) {
         Vec3 dir = b.subtract(a);
-        if (dir.lengthSqr() < 1.0E-6) return;
-        Vec3 ref = Math.abs(dir.normalize().y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
-        Vec3 s = dir.cross(ref).normalize().scale(width / 2);
-        Vec3 t = dir.cross(s).normalize().scale(width / 2);
-        float len = (float) dir.length();
-        int light = LightTexture.pack(12, 15);
-        quad(pose, out, a.subtract(s), a.add(s), b.add(s), b.subtract(s), 0, 0, 1, len, light);
-        quad(pose, out, a.subtract(t), a.add(t), b.add(t), b.subtract(t), 0, 0, 1, len, light);
+        if (dir.lengthSqr() < 1.0E-6 || width <= 0) return;
+        Vec3 unit = dir.normalize();
+        Vec3 ref = Math.abs(unit.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 s = unit.cross(ref).normalize().scale(width / 2);
+        Vec3 t = unit.cross(s).normalize().scale(width / 2);
+        Vec3[] ca = {a.add(s).add(t), a.subtract(s).add(t), a.subtract(s).subtract(t), a.add(s).subtract(t)};
+        Vec3[] cb = {b.add(s).add(t), b.subtract(s).add(t), b.subtract(s).subtract(t), b.add(s).subtract(t)};
+        int[] shades = {255, 215, 180, 230};
+        float u = (float) Math.max(width, 0.25), len = (float) dir.length();
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            quad(pose, out, ca[i], ca[j], cb[j], cb[i], 0, 0, u, len, light, shades[i]);
+        }
+        quad(pose, out, ca[0], ca[1], ca[2], ca[3], 0, 0, u, u, light, 200);
+        quad(pose, out, cb[0], cb[1], cb[2], cb[3], 0, 0, u, u, light, 200);
+    }
+
+    /** A little cube, used for knots and blobs. */
+    public static void cube(PoseStack pose, VertexConsumer out, Vec3 at, double size, int light) {
+        beam(pose, out, at.add(0, -size / 2, 0), at.add(0, size / 2, 0), size, light);
     }
 }

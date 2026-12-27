@@ -22,7 +22,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "2", "2"::equals, "2"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "3", "3"::equals, "3"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -33,6 +33,7 @@ public final class Network {
     public record Barriers(List<Barrier> list) {}
     public record Cooldown(int ability, int ticks) {}
     public record Dodge(Vec3 push) {}
+    public record Tether(UUID player, boolean on, Vec3 point) {}
     // client to server
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
@@ -93,6 +94,9 @@ public final class Network {
         toClient(Cooldown.class, (m, b) -> { b.writeVarInt(m.ability()); b.writeVarInt(m.ticks()); },
                 b -> new Cooldown(b.readVarInt(), b.readVarInt()), m -> ClientData.cooldown(m));
         toClient(Dodge.class, (m, b) -> vec(b, m.push()), b -> new Dodge(vec(b)), m -> ClientData.dodge(m));
+
+        toClient(Tether.class, (m, b) -> { b.writeUUID(m.player()); b.writeBoolean(m.on()); vec(b, m.point()); },
+                b -> new Tether(b.readUUID(), b.readBoolean(), vec(b)), m -> ClientData.tether(m));
 
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));

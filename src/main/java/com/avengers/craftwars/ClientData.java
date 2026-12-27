@@ -15,6 +15,10 @@ public final class ClientData {
     public static final Map<Integer, Act> ANIMS = new HashMap<>();
     public static final Map<Integer, Web> WEBBED = new HashMap<>();
     public static List<Barrier> barriers = new ArrayList<>();
+    public static final Map<UUID, Vec3> TETHERS = new HashMap<>();
+    private static final Map<Integer, Integer> BORN = new HashMap<>();
+    public static Vec3 preview;
+    public static int attachedAt;
     public static final int[] COOLDOWN = new int[Ability.values().length];
     public static int ticks, senseTicks;
 
@@ -23,6 +27,10 @@ public final class ClientData {
 
     public static void clear() {
         FLAGS.clear();
+        TETHERS.clear();
+        BORN.clear();
+        preview = null;
+        Motion.clear();
         SWINGS.clear();
         ANIMS.clear();
         WEBBED.clear();
@@ -81,6 +89,16 @@ public final class ClientData {
             if (m.list().stream().noneMatch(b -> b.id() == old.id())) Ropes.crumble(old);
         }
         barriers = new ArrayList<>(m.list());
+        for (Barrier b : barriers) BORN.putIfAbsent(b.id(), ticks);
+        BORN.keySet().removeIf(id -> barriers.stream().noneMatch(b -> b.id() == id));
+    }
+
+    public static int barrierTicksLeft(int id) {
+        return 1200 - (ticks - BORN.getOrDefault(id, ticks));
+    }
+
+    static void tether(Network.Tether m) {
+        if (m.on()) TETHERS.put(m.player(), m.point()); else TETHERS.remove(m.player());
     }
 
     static void cooldown(Network.Cooldown m) {

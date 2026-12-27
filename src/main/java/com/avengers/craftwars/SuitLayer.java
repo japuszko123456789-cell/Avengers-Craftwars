@@ -67,22 +67,29 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             model.body.zRot = 0.35f * k;
             model.head.zRot = -0.3f * k;
         } else if (anchor != null) {
-            // Right arm points along the web, legs trail behind your speed
-            Vec3 shoulder = player.getPosition(partialTick).add(0, 1.38, 0);
-            Vec3 d = anchor.subtract(shoulder).normalize();
-            double yaw = Math.toRadians(body);
-            double fwd = d.x * -Math.sin(yaw) + d.z * Math.cos(yaw);
-            double right = d.x * -Math.cos(yaw) + d.z * -Math.sin(yaw);
-            set(model.rightArm, (float) -Math.acos(Mth.clamp(-d.y, -1, 1)) * (fwd >= 0 ? 1 : -1), 0,
-                    (float) Mth.clamp(right, -0.7, 0.7));
+            // The body itself leans along the web, so the right arm goes straight up it
             Vec3 v = player.position().subtract(player.xo, player.yo, player.zo);
-            float speed = (float) Mth.clamp(v.horizontalDistance(), 0, 1.5);
-            float rise = (float) Mth.clamp(v.y, -1, 1);
-            float sway = Mth.sin(age * 0.3f) * 0.2f;
-            set(model.leftArm, 0.4f + speed * 0.7f, 0, -0.7f - sway * 0.5f);
-            set(model.rightLeg, speed * 0.8f - rise * 0.9f + sway, 0, 0.12f);
-            set(model.leftLeg, -0.9f + speed * 0.3f - rise * 0.5f - sway, 0, -0.12f);
-            model.head.xRot -= 0.25f;
+            float speed = (float) Mth.clamp(v.horizontalDistance(), 0, 1.4);
+            float rise = (float) Mth.clamp(v.y * 1.5, -1, 1);
+            float sway = Mth.sin(age * 0.3f) * 0.12f;
+            set(model.rightArm, -Mth.PI, 0, 0);
+            if (Motion.onWall(player)) { // running along the wall
+                float run = Mth.sin(age * 0.9f);
+                set(model.leftArm, run * 0.9f, 0, -0.5f);
+                set(model.rightLeg, run * 1.1f, 0, 0.08f);
+                set(model.leftLeg, -run * 1.1f, 0, -0.08f);
+            } else if (rise > 0.25f) { // flying up: tuck the knees
+                set(model.leftArm, -0.5f, 0, -1.4f);
+                set(model.rightLeg, -1.5f * rise + sway, 0, 0.15f);
+                set(model.leftLeg, -0.5f * rise - sway, 0, -0.3f);
+            } else { // diving: stretch out, legs trailing
+                set(model.leftArm, 0.5f + speed * 0.8f, 0, -0.45f - sway);
+                set(model.rightLeg, speed * 0.6f + sway, 0, 0.08f);
+                set(model.leftLeg, -0.8f + speed * 0.5f - sway, 0.1f, -0.1f);
+            }
+            model.head.xRot = Mth.clamp(model.head.xRot - 0.4f, -1, 0.3f);
+        } else if (ClientData.TETHERS.containsKey(player.getUUID()) && act == null) {
+            set(model.rightArm, -Mth.HALF_PI + model.head.xRot, model.head.yRot, 0);
         } else if (act != null) {
             float t = ClientData.ticks - act.start() + partialTick;
             float aimX = -Mth.HALF_PI + model.head.xRot;

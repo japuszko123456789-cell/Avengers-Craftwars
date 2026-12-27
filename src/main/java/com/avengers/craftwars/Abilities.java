@@ -24,7 +24,9 @@ public final class Abilities {
     public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4;
 
     private static final Map<String, Long> READY_AT = new HashMap<>();
-    private static final Map<UUID, Vec3> FIRST_POINT = new HashMap<>();
+    private record Point(ServerPlayer player, Vec3 at, long until) {}
+
+    private static final Map<UUID, Point> FIRST_POINT = new HashMap<>();
     private static final List<Volley> VOLLEYS = new ArrayList<>();
 
     private static final class Volley {
@@ -77,10 +79,17 @@ public final class Abilities {
         Network.around(player, new Network.Shot(player.getId(), point, true));
         Network.around(player, new Network.Anim(player.getId(), ANIM_BARRIER, 8));
         sound(player, SoundEvents.FISHING_BOBBER_THROW, 1.2f);
-        Vec3 first = FIRST_POINT.remove(player.getUUID());
-        if (first == null || first.distanceTo(point) > 16 || first.distanceTo(point) < 1) {
-            FIRST_POINT.put(player.getUUID(), point);
-            say(player, "Point 1 set. Aim at a second block (up to 16 away)");
+        Point pending = FIRST_POINT.remove(player.getUUID());
+        Vec3 first = pending == null ? null : pending.at();
+        if (first == null || first.distanceTo(point) < 1) {
+            FIRST_POINT.put(player.getUUID(), new Point(player, point, player.server.getTickCount() + 300));
+            Network.around(player, new Network.Tether(player.getUUID(), true, point));
+            say(player, "Web attached. Aim at a second block and press again");
+            return false;
+        }
+        Network.around(player, new Network.Tether(player.getUUID(), false, point));
+        if (first.distanceTo(point) > 16) {
+            say(player, "Too far apart (16 blocks max)");
             return false;
         }
         Vec3 along = point.subtract(first).normalize();
@@ -119,6 +128,15 @@ public final class Abilities {
     }
 
     public static void tick() {
+        // A one-ended web snaps if you wait too long or walk too far
+        FIRST_POINT.values().removeIf(f -> {
+            ServerPlayer p = f.player();
+            boolean snap = p.hasDisconnected() || !p.isAlive() || !Power.has(p) || Webs.cocooned(p)
+                    || p.server.getTickCount() > f.until() || p.position().distanceTo(f.at()) > 18
+                    || p.level().isEmptyBlock(net.minecraft.core.BlockPos.containing(f.at().add(p.position().subtract(f.at()).normalize().scale(-0.05))));
+            if (snap) Network.around(p, new Network.Tether(p.getUUID(), false, f.at()));
+            return snap;
+        });
         Iterator<Volley> it = VOLLEYS.iterator();
         while (it.hasNext()) {
             Volley v = it.next();
@@ -152,7 +170,7 @@ public final class Abilities {
             sound(p, SoundEvents.SNOWBALL_THROW, 1.3f + p.getRandom().nextFloat() * 0.4f);
             if (--v.shots == 0) {
                 if (v.cocoon) {
-                    Webs.web(v.target, 400, true);
+                    Webs.web(v.target, 1200, true);
                     sound(p, SoundEvents.WOOL_PLACE, 0.6f);
                 }
                 it.remove();

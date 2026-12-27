@@ -8,50 +8,92 @@ import net.minecraft.util.Mth;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
-/** Four ability tiles with icons, keys, cooldown shutters and a "ready" flash. */
+/** Animated ability bar in the bottom right: slides in, fills up, pops when ready. */
 public class Hud implements IGuiOverlay {
-    private final int[] readySince = new int[Ability.values().length];
-    private final boolean[] wasCooling = new boolean[Ability.values().length];
+    private final int[] readyAt = new int[Ability.values().length];
+    private final boolean[] cooling = new boolean[Ability.values().length];
+    private int shownAt = -1;
 
     @Override
     public void render(ForgeGui gui, GuiGraphics g, float partialTick, int width, int height) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui || mc.player.isSpectator() || !Power.has(mc.player)) return;
+        if (mc.player == null || mc.options.hideGui || mc.player.isSpectator() || !Power.has(mc.player)) {
+            shownAt = -1;
+            return;
+        }
+        if (shownAt < 0) shownAt = ClientData.ticks;
+        float time = ClientData.ticks + partialTick;
         Font font = mc.font;
-        int x = width - 36;
-        int y = height / 2 - 70;
-        for (Ability ability : Ability.values()) {
-            int i = ability.ordinal();
+        int x = width - 4 * 30 - 6;
+        int baseY = height - (width < 480 ? 74 : 40);
+        for (Ability a : Ability.values()) {
+            int i = a.ordinal();
             int left = ClientData.COOLDOWN[i];
-            if (left > 0) wasCooling[i] = true;
-            else if (wasCooling[i]) {
-                wasCooling[i] = false;
-                readySince[i] = ClientData.ticks;
+            if (left > 0) cooling[i] = true;
+            else if (cooling[i]) {
+                cooling[i] = false;
+                readyAt[i] = ClientData.ticks;
             }
-            boolean flash = left <= 0 && ClientData.ticks - readySince[i] < 8;
-            tile(g, x, y, ability, flash ? 0xFFFFFFFF : left > 0 ? 0xFF555566 : 0xFFD32030);
+            float in = Mth.clamp((time - shownAt - i * 2) / 8f, 0, 1);
+            float pop = Math.max(0, 1 - (time - readyAt[i]) / 8f);
+            boolean active = a == Ability.SWING && ClientData.SWINGS.containsKey(mc.player.getUUID())
+                    || a == Ability.BARRIER && ClientData.TETHERS.containsKey(mc.player.getUUID());
+
+            g.pose().pushPose();
+            g.pose().translate(x + 14, baseY + 14 + (1 - in * in) * 60 - (active ? 4 : 0), 0);
+            float scale = 1 + pop * 0.3f;
+            g.pose().scale(scale, scale, 1);
+            g.pose().translate(-14, -14, 0);
+            tile(g, 0, 0, a, left, time);
             if (left > 0) {
-                int shut = Mth.ceil(28f * Math.min(1f, left / (float) ability.cooldown));
-                g.pose().pushPose();
+                String text = left >= 100 ? String.valueOf(left / 20) : String.format("%.1f", left / 20f);
                 g.pose().translate(0, 0, 200);
-                g.fill(x + 2, y + 30 - shut, x + 30, y + 30, 0xC0000000);
-                g.drawCenteredString(font, left >= 200 ? String.valueOf(left / 20)
-                        : String.format("%.1f", left / 20f), x + 16, y + 12, 0xFFFFFF);
-                g.pose().popPose();
+                g.drawCenteredString(font, text, 14, 10, 0xFFFFFF);
             }
+            g.pose().popPose();
+
             String key = ClientSetup.KEYS[i].getTranslatedKeyMessage().getString();
-            g.drawString(font, key, x - font.width(key) - 4, y + 7, 0xFFFFFF);
-            String name = ability == Ability.BARRIER
-                    ? ability.title + " " + ClientData.barriers.size() : ability.title;
-            g.drawString(font, name, x - font.width(name) - 4, y + 18, 0xB8C4FF);
-            y += 36;
+            g.drawCenteredString(font, key, x + 14, baseY - 11 - (active ? 4 : 0), active ? 0xFFDD55 : 0xFFFFFF);
+            if (a == Ability.BARRIER) {
+                for (int n = 0; n < 5; n++) {
+                    g.fill(x + 2 + n * 5, baseY + 30, x + 6 + n * 5, baseY + 33,
+                            n < ClientData.barriers.size() ? 0xFFFFFFFF : 0x60FFFFFF);
+                }
+            }
+            x += 30;
+        }
+        float speed = Motion.speed(mc.player, partialTick);
+        if (speed > 0.05f) { // swing speed meter under the crosshair
+            int w = (int) (speed / 1.6f * 60);
+            g.fill(width / 2 - 31, height / 2 + 14, width / 2 + 31, height / 2 + 18, 0x80000000);
+            g.fill(width / 2 - w / 2, height / 2 + 15, width / 2 + w / 2, height / 2 + 17,
+                    speed > 1.1f ? 0xFFFF3344 : 0xFFFFFFFF);
         }
     }
 
-    public static void tile(GuiGraphics g, int x, int y, Ability ability, int border) {
-        g.fill(x, y, x + 32, y + 32, border);
-        g.fillGradient(x + 2, y + 2, x + 30, y + 30, 0xFF24366E, 0xFF0C1024);
-        ResourceLocation icon = new ResourceLocation(CraftwarsMod.ID, "textures/gui/" + ability.icon + ".png");
-        g.blit(icon, x + 4, y + 4, 24, 24, 0f, 0f, 16, 16, 16, 16);
+    public static void tile(GuiGraphics g, int x, int y, Ability a, int left, float time) {
+        boolean ready = left <= 0;
+        int glow = (int) (150 + 105 * Math.abs(Math.sin(time * 0.08 + a.ordinal())));
+        int border = ready ? 0xFF000000 | glow << 16 | 0x2030 : 0xFF45455A;
+        // cut corners
+        g.fill(x + 3, y, x + 25, y + 28, border);
+        g.fill(x, y + 3, x + 28, y + 25, border);
+        g.fill(x + 1, y + 1, x + 27, y + 27, border);
+        g.fillGradient(x + 2, y + 2, x + 26, y + 26, ready ? 0xFF2A4296 : 0xFF202438, 0xFF0A0E22);
+        ResourceLocation icon = new ResourceLocation(CraftwarsMod.ID, "textures/gui/" + a.icon + ".png");
+        g.blit(icon, x + 6, y + 6, 16, 16, 0f, 0f, 16, 16, 16, 16);
+        if (!ready) { // clock-style sweep
+            float fraction = Math.min(1, left / (float) a.cooldown);
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 180);
+            for (int px = 2; px < 26; px += 2) {
+                for (int py = 2; py < 26; py += 2) {
+                    double angle = Math.atan2(px - 13, -(py - 13)) / (Math.PI * 2);
+                    if (angle < 0) angle += 1;
+                    if (angle > 1 - fraction) g.fill(x + px, y + py, x + px + 2, y + py + 2, 0xB0000000);
+                }
+            }
+            g.pose().popPose();
+        }
     }
 }

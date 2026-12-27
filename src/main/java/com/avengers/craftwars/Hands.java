@@ -3,29 +3,37 @@ package com.avengers.craftwars;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /** Works out where the hands are, so webs start exactly there. */
 public final class Hands {
-    public static boolean firstPerson(Player p) {
-        Minecraft mc = Minecraft.getInstance();
-        return p == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
-    }
-
-    public static boolean firstPersonEntity(net.minecraft.world.entity.Entity e) {
+    public static boolean firstPersonEntity(Entity e) {
         Minecraft mc = Minecraft.getInstance();
         return e == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
     }
 
-    /** First-person hand position in camera space: x right, y up, z towards you. */
+    /** A world direction as seen on your screen: x right, y up, z towards you. */
+    public static Vec3 toView(Vec3 d, float partial) {
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vector3f f = d.toVector3f();
+        double x = -f.dot(camera.getLeftVector()), y = f.dot(camera.getUpVector()), z = -f.dot(camera.getLookVector());
+        double r = Math.toRadians(Motion.roll(partial));
+        return new Vec3(x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r), z);
+    }
+
+    /** First-person hand position on screen. */
     public static Vec3 view(Player p, boolean right, float partial) {
         double side = right ? 1 : -1;
         ClientData.Act act = ClientData.act(p);
-        if (ClientData.SWINGS.containsKey(p.getUUID())) {
-            double bob = Math.sin((ClientData.ticks + partial) * 0.25) * 0.04;
-            return right ? new Vec3(0.34, -0.10 + bob, -0.72) : new Vec3(-0.50, -0.38 - bob, -0.70);
+        Vec3 point = ClientData.SWINGS.get(p.getUUID());
+        if (point != null) {
+            double bob = Math.sin((ClientData.ticks + partial) * 0.22) * 0.02;
+            if (!right) return new Vec3(-0.46, -0.34 - bob, -0.72);
+            Vec3 d = toView(point.subtract(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()).normalize(), partial);
+            return new Vec3(0.30 + Mth.clamp(d.x, -1, 1) * 0.12, -0.20 + Mth.clamp(d.y, -0.4, 1) * 0.14 + bob, -0.72);
         }
         double kick = 0;
         if (act != null) {
@@ -39,24 +47,32 @@ public final class Hands {
 
     public static Vec3 world(Player p, boolean right, float partial) {
         Minecraft mc = Minecraft.getInstance();
-        if (firstPerson(p)) {
+        if (firstPersonEntity(p)) {
             Camera camera = mc.gameRenderer.getMainCamera();
             Vector3f look = camera.getLookVector(), up = camera.getUpVector(), left = camera.getLeftVector();
             Vec3 v = view(p, right, partial);
-            // The hand is drawn with a 70 degree view, the world with yours
-            double k = Math.tan(Math.toRadians(mc.options.fov().get()) / 2) / Math.tan(Math.toRadians(35));
+            double r = Math.toRadians(Motion.roll(partial));
+            double x = v.x * Math.cos(r) + v.y * Math.sin(r), y = -v.x * Math.sin(r) + v.y * Math.cos(r);
+            // The hand is drawn with a 70 degree view, the world with a wider one
+            double k = Math.tan(Math.toRadians(Motion.worldFov) / 2) / Math.tan(Math.toRadians(35));
             return camera.getPosition()
-                    .add(new Vec3(left.x(), left.y(), left.z()).scale(-v.x * k))
-                    .add(new Vec3(up.x(), up.y(), up.z()).scale(v.y * k))
+                    .add(new Vec3(left.x(), left.y(), left.z()).scale(-x * k))
+                    .add(new Vec3(up.x(), up.y(), up.z()).scale(y * k))
                     .add(new Vec3(look.x(), look.y(), look.z()).scale(-v.z));
         }
         float body = Mth.rotLerp(partial, p.yBodyRotO, p.yBodyRot);
         Vec3 forward = Vec3.directionFromRotation(0, body);
-        Vec3 sideways = new Vec3(-forward.z, 0, forward.x).scale(right ? 0.36 : -0.36);
-        Vec3 shoulder = p.getPosition(partial).add(sideways).add(0, p.isCrouching() ? 1.15 : 1.38, 0);
-        Vec3 anchor = ClientData.SWINGS.get(p.getUUID());
-        Vec3 aim = anchor != null && right ? anchor.subtract(shoulder).normalize()
+        Vec3 side = new Vec3(-forward.z, 0, forward.x).scale(right ? 0.34 : -0.34);
+        Vec3 shoulder = side.add(0, p.isCrouching() ? 0.3 : 0.48, 0); // from the body's middle
+        Vec3 middle = p.getPosition(partial).add(0, 0.9, 0);
+        if (ClientData.SWINGS.containsKey(p.getUUID())) { // arm straight up the leaning body
+            Vector3f local = shoulder.add(0, 0.6, 0).toVector3f();
+            Motion.tilt(p, partial).transform(local);
+            return middle.add(local.x, local.y, local.z);
+        }
+        Vec3 point = ClientData.TETHERS.get(p.getUUID());
+        Vec3 aim = point != null && right ? point.subtract(middle.add(shoulder)).normalize()
                 : Vec3.directionFromRotation(p.getViewXRot(partial), p.getViewYRot(partial));
-        return shoulder.add(aim.scale(0.65));
+        return middle.add(shoulder).add(aim.scale(0.62));
     }
 }

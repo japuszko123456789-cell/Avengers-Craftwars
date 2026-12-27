@@ -35,10 +35,12 @@ public final class ClientEvents {
     private static boolean swingWasDown;
     private static Vec3 zipTarget;
     private static int zipTicks;
+    private static float[] cocoonLook;
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientData.clear();
+        cocoonLook = null;
         Ropes.clear();
         anchor = null;
         zipTarget = null;
@@ -60,6 +62,9 @@ public final class ClientEvents {
 
         while (ClientSetup.MENU.consumeClick()) mc.setScreen(new AbilityScreen());
 
+        Motion.tick(mc.level.players());
+        freeze(player);
+        webFlakes(mc);
         boolean able = Power.has(player) && !player.isSpectator() && player.isAlive() && !ClientData.cocooned(player);
         if (able) {
             while (ClientSetup.MASK.consumeClick()) Network.send(new Network.Toggle(Power.MASK_OFF));
@@ -73,6 +78,7 @@ public final class ClientEvents {
         } else {
             release(player, false);
             zipTarget = null;
+            ClientData.preview = null;
         }
         // Barriers push your own player here, because you control your own movement
         if (!player.isSpectator() && !player.getAbilities().flying) {
@@ -81,6 +87,30 @@ public final class ClientEvents {
             }
         }
         Ropes.tick();
+    }
+
+    /** A cocooned player cannot even look around. */
+    private static void freeze(LocalPlayer player) {
+        if (!ClientData.cocooned(player)) {
+            cocoonLook = null;
+            return;
+        }
+        if (cocoonLook == null) cocoonLook = new float[]{player.getYRot(), player.getXRot(), player.yBodyRot};
+        player.setYRot(cocoonLook[0]);
+        player.setXRot(cocoonLook[1]);
+        player.yBodyRot = cocoonLook[2];
+    }
+
+    /** Pieces drop off a cocoon, faster as it falls apart. */
+    private static void webFlakes(Minecraft mc) {
+        for (var e : mc.level.entitiesForRendering()) {
+            ClientData.Web web = ClientData.web(e);
+            if (web == null || !web.cocoon() || Hands.firstPersonEntity(e)) continue;
+            int stage = CocoonLayer.stage(web);
+            if (stage > 0 && mc.level.random.nextInt(14 - stage * 3) == 0) {
+                Ropes.bit(new Vec3(e.getRandomX(0.8), e.getRandomY(), e.getRandomZ(0.8)), Vec3.ZERO);
+            }
+        }
     }
 
     private static void use(Ability ability) {
@@ -127,30 +157,41 @@ public final class ClientEvents {
         boolean pressed = down && !swingWasDown;
         swingWasDown = down;
 
+        ClientData.preview = null;
         if (anchor == null) {
-            if (!down || ClientData.COOLDOWN[Ability.SWING.ordinal()] > 0 || player.isPassenger()
-                    || player.getAbilities().flying) return;
-            Vec3 found = findCeiling(mc, player);
-            if (found == null) {
-                if (pressed) player.displayClientMessage(Component.literal("No ceiling to web onto!"), true);
+            boolean usable = ClientData.COOLDOWN[Ability.SWING.ordinal()] <= 0 && !player.isPassenger()
+                    && !player.getAbilities().flying;
+            if (!usable) return;
+            if (!down) { // show where the web would go
+                if (!player.onGround()) ClientData.preview = findAnchor(mc, player);
                 return;
             }
-            anchor = found;
+            Vec3 found = findAnchor(mc, player);
+            if (found == null) {
+                if (pressed) player.displayClientMessage(Component.literal("Nothing high enough to web onto!"), true);
+                return;
+            }
             // Keep the rope short enough that you do not drag along the floor
             BlockHitResult floor = mc.level.clip(new ClipContext(player.position(), player.position().add(0, -40, 0),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            double clearance = anchor.y - floor.getLocation().y - 2.2;
+            double clearance = found.y - floor.getLocation().y - 2.2;
+            if (clearance < 2.5) {
+                if (pressed) player.displayClientMessage(Component.literal("Not enough space to swing!"), true);
+                return;
+            }
+            anchor = found;
             rope = Math.max(2.5, Math.min(player.position().distanceTo(anchor) * 0.9, clearance));
             zipTarget = null;
             if (player.onGround()) player.setDeltaMovement(player.getDeltaMovement().add(0, 0.6, 0));
             ClientData.SWINGS.put(player.getUUID(), anchor);
+            ClientData.attachedAt = ClientData.ticks;
             Network.send(new Network.SwingInput(true, anchor));
             player.playSound(net.minecraft.sounds.SoundEvents.FISHING_BOBBER_THROW, 1f, 1.4f);
+            player.playSound(net.minecraft.sounds.SoundEvents.WOOL_PLACE, 1f, 1.6f);
         }
 
         // Let go, or the ceiling block was broken
-        BlockPos held = BlockPos.containing(anchor.x, anchor.y + 0.05, anchor.z);
-        if (!down || mc.level.getBlockState(held).isAir()) {
+        if (!down || !attachedStill(mc)) {
             release(player, true);
             return;
         }
@@ -168,23 +209,35 @@ public final class ClientEvents {
         }
         if (mc.options.keyJump.isDown()) rope = Math.max(2.5, rope - 0.25); // Space reels in
         if (v.length() > 2.0) v = v.normalize().scale(2.0);
+        // Running along a wall: keep speed, barely sink, stay pressed to it
+        Vec3 normal = player.onGround() ? null : Motion.wallNormal(player);
+        if (normal != null && v.horizontalDistance() > 0.15) {
+            double into = v.dot(normal);
+            v = v.subtract(normal.scale(into)).add(normal.scale(-0.03));
+            v = new Vec3(v.x * 1.02, Math.max(v.y + 0.05, -0.06), v.z * 1.02);
+            if (mc.options.keyJump.isDown()) v = v.add(normal.scale(0.3)).add(0, 0.2, 0);
+        }
         player.setDeltaMovement(v);
         player.fallDistance = 0;
     }
 
-    /** Only the underside of a block counts. Tries where you look, then higher and wider. */
-    private static Vec3 findCeiling(Minecraft mc, LocalPlayer player) {
+    /** True while a block still touches the attach point. */
+    private static boolean attachedStill(Minecraft mc) {
+        return !mc.level.noCollision(new net.minecraft.world.phys.AABB(anchor, anchor).inflate(0.1));
+    }
+
+    /** Ceilings and high walls count. Tries where you look, then higher and wider. */
+    private static Vec3 findAnchor(Minecraft mc, LocalPlayer player) {
         Vec3 eye = player.getEyePosition();
-        for (float tilt : new float[]{0, 15, 30, 45, 60, 80, 110}) {
-            for (float turn : new float[]{0, -20, 20}) {
-                float pitch = Math.max(-90, Math.min(0, player.getXRot()) - tilt);
+        for (float tilt : new float[]{0, 12, 25, 40, 60, 80}) {
+            for (float turn : new float[]{0, -18, 18, -40, 40}) {
+                float pitch = Math.max(-90, player.getXRot() - tilt);
                 Vec3 end = eye.add(Vec3.directionFromRotation(pitch, player.getYRot() + turn).scale(40));
                 BlockHitResult hit = mc.level.clip(new ClipContext(eye, end,
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-                if (hit.getType() == HitResult.Type.BLOCK && hit.getDirection() == Direction.DOWN
-                        && hit.getLocation().y > eye.y + 2) {
-                    return hit.getLocation();
-                }
+                if (hit.getType() != HitResult.Type.BLOCK || hit.getDirection() == Direction.UP) continue;
+                double needed = hit.getDirection() == Direction.DOWN ? 2 : 3.5;
+                if (hit.getLocation().y > eye.y + needed) return hit.getLocation();
             }
         }
         return null;
@@ -235,10 +288,58 @@ public final class ClientEvents {
         WorldRender.render(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
     }
 
-    /** A cocooned creature is completely inside its cocoon. */
+    /** Cocooned creatures cannot turn, but they thrash in bursts. */
     @SubscribeEvent
-    public static void hideCocooned(RenderLivingEvent.Pre<?, ?> event) {
-        if (ClientData.cocooned(event.getEntity())) event.setCanceled(true);
+    public static void struggle(RenderLivingEvent.Pre<?, ?> event) {
+        var e = event.getEntity();
+        if (!ClientData.cocooned(e)) return;
+        e.yBodyRot = e.yBodyRotO;
+        e.yHeadRot = e.yHeadRotO = e.yBodyRot;
+        e.setXRot(0);
+        e.xRotO = 0;
+        e.walkAnimation.setSpeed(0);
+        float t = ClientData.ticks + event.getPartialTick() + e.getId() * 13;
+        float burst = Math.max(0, (float) Math.sin(t * 0.11)); // thrash, rest, thrash
+        PoseStack pose = event.getPoseStack();
+        pose.pushPose();
+        pose.translate(Math.sin(t * 1.9) * 0.05 * burst, 0, Math.cos(t * 2.3) * 0.05 * burst);
+        pose.mulPose(new Quaternionf().rotationZ((float) Math.sin(t * 1.3) * 0.13f * burst));
+        pose.mulPose(new Quaternionf().rotationX((float) Math.sin(t * 1.7) * 0.08f * burst));
+    }
+
+    @SubscribeEvent
+    public static void struggleEnd(RenderLivingEvent.Post<?, ?> event) {
+        if (ClientData.cocooned(event.getEntity())) event.getPoseStack().popPose();
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void lean(RenderPlayerEvent.Pre event) {
+        PoseStack pose = event.getPoseStack();
+        pose.pushPose();
+        pose.translate(0, 0.9, 0);
+        pose.mulPose(Motion.tilt(event.getEntity(), event.getPartialTick()));
+        pose.translate(0, -0.9, 0);
+    }
+
+    @SubscribeEvent
+    public static void leanEnd(RenderPlayerEvent.Post event) {
+        event.getPoseStack().popPose();
+    }
+
+    @SubscribeEvent
+    public static void cameraLean(ViewportEvent.ComputeCameraAngles event) {
+        float roll = Motion.roll((float) event.getPartialTick());
+        if (roll != 0) event.setRoll(event.getRoll() + roll);
+    }
+
+    @SubscribeEvent
+    public static void cameraFov(ViewportEvent.ComputeFov event) {
+        if (!event.usedConfiguredFov()) return; // that one is for the hands
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null) {
+            event.setFOV(event.getFOV() * (1 + Motion.speed(player, (float) event.getPartialTick()) * 0.12));
+        }
+        Motion.worldFov = event.getFOV();
     }
 
     /** Hide the normal skin; SuitLayer draws the suit instead. Armor and items still show. */
@@ -262,31 +363,26 @@ public final class ClientEvents {
         if (player == null || !Power.has(player) || SuitLayer.model == null) return;
         ClientData.Act act = ClientData.act(player);
         boolean swinging = ClientData.SWINGS.containsKey(player.getUUID());
+        boolean tether = ClientData.TETHERS.containsKey(player.getUUID());
         boolean acting = act != null && act.type() != Abilities.ANIM_DODGE;
-        if (!swinging && !acting) return;
+        if (!swinging && !acting && !tether) return;
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
 
         float partial = event.getPartialTick();
         arm(player, true, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
-        if (swinging || act.type() != Abilities.ANIM_BARRIER) {
+        if (swinging || (acting && act.type() != Abilities.ANIM_BARRIER)) {
             arm(player, false, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         }
     }
 
+    /** The arm always starts below the screen and stretches to the hand, so it never floats. */
     private static void arm(LocalPlayer player, boolean right, float partial, PoseStack pose,
                             MultiBufferSource buffers, int light) {
-        Vec3 hand = Hands.view(player, right, partial);
-        // Point the arm forward, or along the web while swinging
-        Vector3f dir = new Vector3f(right ? -0.25f : 0.25f, 0.35f, -0.9f);
-        Vec3 anchorAt = ClientData.SWINGS.get(player.getUUID());
-        if (anchorAt != null && right) {
-            var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-            Vec3 d = anchorAt.subtract(camera.getPosition()).normalize();
-            Vector3f f = new Vector3f((float) d.x, (float) d.y, (float) d.z);
-            dir = new Vector3f(-f.dot(camera.getLeftVector()), f.dot(camera.getUpVector()), -f.dot(camera.getLookVector()));
-            dir.add(0, 0, -0.8f);
-        }
+        Vector3f hand = Hands.view(player, right, partial).toVector3f();
+        Vector3f shoulder = new Vector3f(right ? 0.72f : -0.72f, -0.95f, -0.3f);
+        Vector3f dir = new Vector3f(hand).sub(shoulder);
+        float reach = dir.length();
         dir.normalize();
 
         PlayerModel<AbstractClientPlayer> model = SuitLayer.model;
@@ -298,9 +394,10 @@ public final class ClientEvents {
             p.visible = true;
         }
         pose.pushPose();
-        float length = 10f / 16f;
-        pose.translate(hand.x - dir.x * length, hand.y - dir.y * length, hand.z - dir.z * length);
+        pose.setIdentity(); // no view bobbing or hand sway, so the web stays in the hand
+        pose.translate(shoulder.x, shoulder.y, shoulder.z);
         pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), dir));
+        pose.scale(1, reach / (10f / 16f), 1);
         pose.translate(right ? 1f / 16f : -1f / 16f, 0, 0);
         var texture = Power.suited(player) ? SuitLayer.TEXTURE : player.getSkinTextureLocation();
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(texture));
