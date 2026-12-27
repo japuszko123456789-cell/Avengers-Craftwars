@@ -64,8 +64,9 @@ public final class Webs {
         for (Placed p : BARRIERS) {
             for (LivingEntity e : p.level().getEntitiesOfClass(LivingEntity.class, p.web().bounds())) {
                 if (!(e instanceof Player) && !e.isSpectator()) {
+                    var before = e.getDeltaMovement();
                     p.web().push(e);
-                    e.hurtMarked = true;
+                    if (!before.equals(e.getDeltaMovement())) e.hurtMarked = true; // only when touching
                 }
             }
         }

@@ -34,7 +34,7 @@ public class ServerEvents {
 
     /** Spidey sense: notice incoming projectiles and attacking mobs, and dodge. */
     private void sense(ServerPlayer player) {
-        if (!Power.has(player) || !player.isAlive() || player.isSpectator() || player.isCreative()
+        if (!Power.has(player) || !player.isAlive() || player.isSpectator()
                 || Webs.cocooned(player)) return;
         long now = player.level().getGameTime();
         Dodged last = dodges.get(player.getUUID());
