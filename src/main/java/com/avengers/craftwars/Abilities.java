@@ -24,7 +24,7 @@ public final class Abilities {
     public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4;
 
     private static final Map<String, Long> READY_AT = new HashMap<>();
-    private record Point(ServerPlayer player, Vec3 at, long until) {}
+    private record Point(ServerPlayer player, Vec3 at, net.minecraft.core.BlockPos block, long until) {}
 
     private static final Map<UUID, Point> FIRST_POINT = new HashMap<>();
     private static final List<Volley> VOLLEYS = new ArrayList<>();
@@ -82,7 +82,7 @@ public final class Abilities {
         Point pending = FIRST_POINT.remove(player.getUUID());
         Vec3 first = pending == null ? null : pending.at();
         if (first == null || first.distanceTo(point) < 1) {
-            FIRST_POINT.put(player.getUUID(), new Point(player, point, player.server.getTickCount() + 300));
+            FIRST_POINT.put(player.getUUID(), new Point(player, point, block.getBlockPos(), player.server.getTickCount() + 300));
             Network.around(player, new Network.Tether(player.getUUID(), true, point));
             say(player, "Web attached. Aim at a second block and press again");
             return false;
@@ -133,7 +133,7 @@ public final class Abilities {
             ServerPlayer p = f.player();
             boolean snap = p.hasDisconnected() || !p.isAlive() || !Power.has(p) || Webs.cocooned(p)
                     || p.server.getTickCount() > f.until() || p.position().distanceTo(f.at()) > 18
-                    || p.level().isEmptyBlock(net.minecraft.core.BlockPos.containing(f.at().add(p.position().subtract(f.at()).normalize().scale(-0.05))));
+                    || p.level().isEmptyBlock(f.block());
             if (snap) Network.around(p, new Network.Tether(p.getUUID(), false, f.at()));
             return snap;
         });
