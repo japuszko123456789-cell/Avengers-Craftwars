@@ -3,22 +3,26 @@ package com.avengers.craftwars;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 
-/** Who currently has the spider power. Saved with the player and kept after death. */
+/** Spider power, mask and suit state. Saved with the player and kept after death. */
 public final class Power {
-    private static final String KEY = "avengerscraftwars_spider";
+    private static final String KEY = "avengerscraftwars_flags";
+    public static final int POWERED = 1, MASK_OFF = 2, SUIT_OFF = 4;
 
-    public static boolean has(Player player) {
-        return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getBoolean(KEY);
+    public static int flags(Player player) {
+        return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getInt(KEY);
     }
 
-    public static void set(Player player, boolean value) {
+    public static void setFlags(Player player, int flags) {
         CompoundTag saved = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-        saved.putBoolean(KEY, value);
+        saved.putInt(KEY, flags);
         player.getPersistentData().put(Player.PERSISTED_NBT_TAG, saved);
     }
 
+    public static boolean has(Player player) { return (flags(player) & POWERED) != 0; }
+    public static boolean suited(Player player) { return has(player) && (flags(player) & SUIT_OFF) == 0; }
+    public static boolean masked(Player player) { return suited(player) && (flags(player) & MASK_OFF) == 0; }
+
     public static boolean touchingWall(Player player) {
-        // Shrunk vertically so floors and ceilings do not count as walls
         return !player.level().noCollision(player, player.getBoundingBox().inflate(0.08, -0.1, 0.08));
     }
 

@@ -1,9 +1,11 @@
 package com.avengers.craftwars;
 
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -18,15 +20,18 @@ public class CraftwarsMod {
     public static final RegistryObject<Item> SYRINGE = ITEMS.register("spider_syringe",
             () -> new SyringeItem(new Item.Properties().stacksTo(1)));
 
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
+    public static final RegistryObject<CreativeModeTab> TAB = TABS.register("spiderman", () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.avengerscraftwars.spiderman"))
+            .icon(() -> new ItemStack(SYRINGE.get()))
+            .displayItems((params, out) -> out.accept(SYRINGE.get()))
+            .build());
+
     public CraftwarsMod() {
         var bus = FMLJavaModLoadingContext.get().getModEventBus();
         ITEMS.register(bus);
-        bus.addListener(this::addToTab);
+        TABS.register(bus);
         Network.register();
         MinecraftForge.EVENT_BUS.register(new ServerEvents());
-    }
-
-    private void addToTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.COMBAT) event.accept(SYRINGE);
     }
 }

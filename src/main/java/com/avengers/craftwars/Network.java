@@ -1,7 +1,10 @@
 package com.avengers.craftwars;
 
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkDirection;
@@ -9,52 +12,115 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "1", "1"::equals, "1"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "2", "2"::equals, "2"::equals);
 
-    /** Server to client: does this player have the power? */
-    public record Sync(UUID player, boolean powered) {}
-
-    /** Client to server: use a fighting ability (or play a mobility sound). */
+    // server to client
+    public record State(UUID player, int flags) {}
+    public record Swing(UUID player, boolean on, Vec3 anchor) {}
+    public record Anim(int entity, int type, int ticks) {}
+    public record Shot(int shooter, Vec3 to, boolean rightHand) {}
+    public record Webbed(int entity, int ticks, boolean cocoon) {}
+    public record Barriers(List<Barrier> list) {}
+    public record Cooldown(int ability, int ticks) {}
+    public record Dodge(Vec3 push) {}
+    // client to server
     public record Use(int ability) {}
+    public record SwingInput(boolean on, Vec3 anchor) {}
+    public record Toggle(int flag) {}
+
+    private static int next;
+
+    private static <T> void toClient(Class<T> type, BiConsumer<T, FriendlyByteBuf> write,
+                                     Function<FriendlyByteBuf, T> read, Consumer<T> handle) {
+        CHANNEL.registerMessage(next++, type, write, read, (msg, ctx) -> {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> handle.accept(msg)));
+            ctx.get().setPacketHandled(true);
+        }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    private static <T> void toServer(Class<T> type, BiConsumer<T, FriendlyByteBuf> write,
+                                     Function<FriendlyByteBuf, T> read, BiConsumer<ServerPlayer, T> handle) {
+        CHANNEL.registerMessage(next++, type, write, read, (msg, ctx) -> {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer player = ctx.get().getSender();
+                if (player != null) handle.accept(player, msg);
+            });
+            ctx.get().setPacketHandled(true);
+        }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+    }
+
+    private static void vec(FriendlyByteBuf buf, Vec3 v) {
+        buf.writeDouble(v.x);
+        buf.writeDouble(v.y);
+        buf.writeDouble(v.z);
+    }
+
+    private static Vec3 vec(FriendlyByteBuf buf) {
+        return new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
+    }
 
     public static void register() {
-        CHANNEL.registerMessage(0, Sync.class,
-                (msg, buf) -> { buf.writeUUID(msg.player()); buf.writeBoolean(msg.powered()); },
-                buf -> new Sync(buf.readUUID(), buf.readBoolean()),
-                (msg, ctx) -> {
-                    ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                            () -> () -> ClientEvents.receive(msg.player(), msg.powered())));
-                    ctx.get().setPacketHandled(true);
+        toClient(State.class, (m, b) -> { b.writeUUID(m.player()); b.writeVarInt(m.flags()); },
+                b -> new State(b.readUUID(), b.readVarInt()), m -> ClientData.state(m));
+        toClient(Swing.class, (m, b) -> { b.writeUUID(m.player()); b.writeBoolean(m.on()); vec(b, m.anchor()); },
+                b -> new Swing(b.readUUID(), b.readBoolean(), vec(b)), m -> ClientData.swing(m));
+        toClient(Anim.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeVarInt(m.type()); b.writeVarInt(m.ticks()); },
+                b -> new Anim(b.readVarInt(), b.readVarInt(), b.readVarInt()), m -> ClientData.anim(m));
+        toClient(Shot.class, (m, b) -> { b.writeVarInt(m.shooter()); vec(b, m.to()); b.writeBoolean(m.rightHand()); },
+                b -> new Shot(b.readVarInt(), vec(b), b.readBoolean()), m -> ClientData.shot(m));
+        toClient(Webbed.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeVarInt(m.ticks()); b.writeBoolean(m.cocoon()); },
+                b -> new Webbed(b.readVarInt(), b.readVarInt(), b.readBoolean()), m -> ClientData.webbed(m));
+        toClient(Barriers.class, (m, b) -> {
+                    b.writeVarInt(m.list().size());
+                    for (Barrier w : m.list()) { b.writeVarInt(w.id()); vec(b, w.a()); vec(b, w.b()); vec(b, w.side()); }
                 },
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(1, Use.class,
-                (msg, buf) -> buf.writeVarInt(msg.ability()),
-                buf -> new Use(buf.readVarInt()),
-                (msg, ctx) -> {
-                    ctx.get().enqueueWork(() -> {
-                        ServerPlayer player = ctx.get().getSender();
-                        if (player != null) Abilities.use(player, msg.ability());
-                    });
-                    ctx.get().setPacketHandled(true);
-                },
-                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+                b -> {
+                    int n = b.readVarInt();
+                    List<Barrier> list = new ArrayList<>();
+                    for (int i = 0; i < n; i++) list.add(new Barrier(b.readVarInt(), vec(b), vec(b), vec(b)));
+                    return new Barriers(list);
+                }, m -> ClientData.barriers(m));
+        toClient(Cooldown.class, (m, b) -> { b.writeVarInt(m.ability()); b.writeVarInt(m.ticks()); },
+                b -> new Cooldown(b.readVarInt(), b.readVarInt()), m -> ClientData.cooldown(m));
+        toClient(Dodge.class, (m, b) -> vec(b, m.push()), b -> new Dodge(vec(b)), m -> ClientData.dodge(m));
+
+        toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
+                (p, m) -> Abilities.use(p, m.ability()));
+        toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },
+                b -> new SwingInput(b.readBoolean(), vec(b)),
+                (p, m) -> { if (Power.has(p)) around(p, new Swing(p.getUUID(), m.on(), m.anchor())); });
+        toServer(Toggle.class, (m, b) -> b.writeVarInt(m.flag()), b -> new Toggle(b.readVarInt()), (p, m) -> {
+            if (Power.has(p) && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
+                Power.setFlags(p, Power.flags(p) ^ m.flag());
+                sync(p);
+            }
+        });
+    }
+
+    /** To everyone who can see this entity, including itself if it is a player. */
+    public static void around(Entity entity, Object message) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity), message);
+    }
+
+    public static void to(ServerPlayer player, Object message) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
     }
 
     public static void sync(ServerPlayer player) {
-        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
-                new Sync(player.getUUID(), Power.has(player)));
+        around(player, new State(player.getUUID(), Power.flags(player)));
     }
 
-    public static void syncTo(ServerPlayer target, ServerPlayer viewer) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), new Sync(target.getUUID(), Power.has(target)));
-    }
-
-    public static void send(Ability ability) {
-        CHANNEL.sendToServer(new Use(ability.ordinal()));
+    public static void send(Object message) {
+        CHANNEL.sendToServer(message);
     }
 }

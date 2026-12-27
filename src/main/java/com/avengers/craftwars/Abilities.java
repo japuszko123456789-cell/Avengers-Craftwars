@@ -1,8 +1,9 @@
 package com.avengers.craftwars;
 
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -11,50 +12,151 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
-/** Server side of the abilities. Cooldowns are checked here too. */
+/** Server side of the abilities. */
 public final class Abilities {
+    public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4;
+
     private static final Map<String, Long> READY_AT = new HashMap<>();
+    private static final Map<UUID, Vec3> FIRST_POINT = new HashMap<>();
+    private static final List<Volley> VOLLEYS = new ArrayList<>();
+
+    private static final class Volley {
+        ServerPlayer player;
+        LivingEntity target; // only for the cocoon
+        boolean cocoon;
+        int shots, age;
+    }
+
+    public static void reset() {
+        READY_AT.clear();
+        FIRST_POINT.clear();
+        VOLLEYS.clear();
+    }
 
     public static void use(ServerPlayer player, int id) {
-        if (!Power.has(player) || player.isSpectator() || id < 0 || id >= Ability.values().length) return;
+        if (!Power.has(player) || player.isSpectator() || !player.isAlive() || Webs.cocooned(player)) return;
+        if (id < 1 || id >= Ability.values().length) return;
         Ability ability = Ability.values()[id];
-        if (ability == Ability.SWING || ability == Ability.ZIP) {
-            sound(player);
-            return;
-        }
         String key = player.getUUID() + ":" + id;
         long now = player.server.getTickCount();
         Long ready = READY_AT.get(key);
-        // ready - now can only exceed the cooldown if the server restarted
-        if (ready != null && now < ready - 2 && ready - now <= ability.cooldown) return;
-        READY_AT.put(key, now + ability.cooldown);
+        if (ready != null && now < ready) {
+            Network.to(player, new Network.Cooldown(id, (int) (ready - now)));
+            return;
+        }
+        boolean used = switch (ability) {
+            case BARRIER -> barrier(player);
+            case SHOT -> volley(player, null, false);
+            case COCOON -> cocoon(player);
+            default -> false;
+        };
+        if (used) {
+            READY_AT.put(key, now + ability.cooldown);
+            Network.to(player, new Network.Cooldown(id, ability.cooldown));
+        }
+    }
 
-        sound(player);
-        double range = ability == Ability.SHOT ? 24 : 16;
-        LivingEntity target = aim(player, range);
-        Vec3 from = player.getEyePosition().add(0, -0.3, 0);
-        Vec3 to = target != null ? target.getBoundingBox().getCenter()
-                : from.add(player.getLookAngle().scale(range));
-        web(player.serverLevel(), from, to);
-        if (target == null) return;
+    private static void say(ServerPlayer player, String text) {
+        player.displayClientMessage(Component.literal(text), true);
+    }
 
-        if (ability == Ability.SHOT) {
-            target.hurt(player.damageSources().playerAttack(player), 4f);
-            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 4));
-        } else {
-            target.hurt(player.damageSources().playerAttack(player), 8f);
-            Vec3 pull = player.position().subtract(target.position());
-            target.setDeltaMovement(pull.scale(0.18).add(0, 0.45, 0));
-            target.hurtMarked = true;
-            player.serverLevel().sendParticles(ParticleTypes.CRIT, to.x, to.y, to.z, 20, 0.3, 0.3, 0.3, 0.4);
+    private static boolean barrier(ServerPlayer player) {
+        HitResult hit = player.pick(24, 1f, false);
+        if (!(hit instanceof BlockHitResult block) || block.getType() != HitResult.Type.BLOCK) {
+            say(player, "Aim at a block");
+            return false;
+        }
+        Vec3 point = block.getLocation();
+        Network.around(player, new Network.Shot(player.getId(), point, true));
+        Network.around(player, new Network.Anim(player.getId(), ANIM_BARRIER, 8));
+        sound(player, SoundEvents.FISHING_BOBBER_THROW, 1.2f);
+        Vec3 first = FIRST_POINT.remove(player.getUUID());
+        if (first == null || first.distanceTo(point) > 16 || first.distanceTo(point) < 1) {
+            FIRST_POINT.put(player.getUUID(), point);
+            say(player, "Point 1 set. Aim at a second block (up to 16 away)");
+            return false;
+        }
+        Vec3 along = point.subtract(first).normalize();
+        Vec3 up = new Vec3(0, 1, 0);
+        // A near-vertical web gets its width sideways to where you are looking
+        if (Math.abs(along.y) > 0.8) up = Vec3.directionFromRotation(0, player.getYRot() + 90);
+        Vec3 side = up.subtract(along.scale(up.dot(along))).normalize();
+        Webs.addBarrier(player, first, point, side);
+        say(player, "Web barrier " + Webs.count(player) + "/5");
+        return true;
+    }
+
+    private static boolean volley(ServerPlayer player, LivingEntity target, boolean cocoon) {
+        Volley v = new Volley();
+        v.player = player;
+        v.target = target;
+        v.cocoon = cocoon;
+        v.shots = cocoon ? 20 : 4;
+        VOLLEYS.add(v);
+        Network.around(player, new Network.Anim(player.getId(), cocoon ? ANIM_COCOON : ANIM_SHOT,
+                cocoon ? 46 : 20));
+        return true;
+    }
+
+    private static boolean cocoon(ServerPlayer player) {
+        LivingEntity target = aim(player, 20);
+        if (target == null) {
+            say(player, "Aim at a target");
+            return false;
+        }
+        if (target.getBbWidth() > 1.45f || target.getBbHeight() > 2.75f) {
+            say(player, "Too big to cocoon! (iron golem size is the limit)");
+            return false;
+        }
+        return volley(player, target, true);
+    }
+
+    public static void tick() {
+        Iterator<Volley> it = VOLLEYS.iterator();
+        while (it.hasNext()) {
+            Volley v = it.next();
+            ServerPlayer p = v.player;
+            int gap = v.cocoon ? 2 : 4;
+            if (p.hasDisconnected() || !p.isAlive() || !Power.has(p)
+                    || (v.cocoon && (!v.target.isAlive() || v.target.level() != p.level()))) {
+                it.remove();
+                continue;
+            }
+            if (v.age++ % gap != 0) continue;
+            boolean right = v.shots % 2 == 0;
+            LivingEntity hit = v.cocoon ? v.target : aim(p, 24);
+            Vec3 to;
+            if (hit != null) {
+                AABB box = hit.getBoundingBox();
+                to = new Vec3(box.minX + p.getRandom().nextDouble() * box.getXsize(),
+                        box.minY + p.getRandom().nextDouble() * box.getYsize(),
+                        box.minZ + p.getRandom().nextDouble() * box.getZsize());
+                if (!v.cocoon) {
+                    hit.invulnerableTime = 0;
+                    hit.hurt(p.damageSources().playerAttack(p), 2f);
+                    hit.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 3));
+                    Webs.web(hit, 80, false);
+                }
+            } else {
+                HitResult miss = p.pick(24, 1f, false);
+                to = miss.getLocation();
+            }
+            Network.around(p, new Network.Shot(p.getId(), to, right));
+            sound(p, SoundEvents.SNOWBALL_THROW, 1.3f + p.getRandom().nextFloat() * 0.4f);
+            if (--v.shots == 0) {
+                if (v.cocoon) {
+                    Webs.web(v.target, 400, true);
+                    sound(p, SoundEvents.WOOL_PLACE, 0.6f);
+                }
+                it.remove();
+            }
         }
     }
 
@@ -70,17 +172,8 @@ public final class Abilities {
         return hit == null ? null : (LivingEntity) hit.getEntity();
     }
 
-    private static void web(ServerLevel level, Vec3 from, Vec3 to) {
-        Vec3 step = to.subtract(from);
-        int count = (int) (step.length() * 3);
-        for (int i = 1; i <= count; i++) {
-            Vec3 p = from.add(step.scale(i / (double) count));
-            level.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z, 1, 0, 0, 0, 0);
-        }
-    }
-
-    private static void sound(ServerPlayer player) {
-        player.level().playSound(null, player.blockPosition(), SoundEvents.FISHING_BOBBER_THROW,
-                SoundSource.PLAYERS, 1f, 1.4f);
+    private static void sound(ServerPlayer player, SoundEvent sound, float pitch) {
+        ServerLevel level = player.serverLevel();
+        level.playSound(null, player.blockPosition(), sound, SoundSource.PLAYERS, 1f, pitch);
     }
 }

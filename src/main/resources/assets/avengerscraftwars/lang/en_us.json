@@ -2,8 +2,11 @@
   "item.avengerscraftwars.spider_syringe": "Spider-Man Power Syringe",
   "key.categories.avengerscraftwars": "Avengers Craftwars",
   "key.avengerscraftwars.swing": "Web Swing (hold)",
-  "key.avengerscraftwars.zip": "Web Zip",
-  "key.avengerscraftwars.shot": "Web Shot",
-  "key.avengerscraftwars.yank": "Web Yank",
-  "key.avengerscraftwars.menu": "Spider Abilities Menu"
+  "key.avengerscraftwars.shot": "Web Burst",
+  "key.avengerscraftwars.menu": "Spider Abilities Menu",
+  "itemGroup.avengerscraftwars.spiderman": "Spider-Man Powers",
+  "key.avengerscraftwars.barrier": "Web Barrier (sneak: Zip)",
+  "key.avengerscraftwars.cocoon": "Web Cocoon",
+  "key.avengerscraftwars.mask": "Mask On/Off",
+  "key.avengerscraftwars.suit": "Suit On/Off"
 }

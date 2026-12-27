@@ -18,11 +18,13 @@ public final class ClientSetup {
     /** Same order as the Ability enum. */
     public static final KeyMapping[] KEYS = {
             key("swing", GLFW.GLFW_KEY_R),
-            key("zip", GLFW.GLFW_KEY_V),
+            key("barrier", GLFW.GLFW_KEY_V),
             key("shot", GLFW.GLFW_KEY_G),
-            key("yank", GLFW.GLFW_KEY_B)
+            key("cocoon", GLFW.GLFW_KEY_B)
     };
     public static final KeyMapping MENU = key("menu", GLFW.GLFW_KEY_H);
+    public static final KeyMapping MASK = key("mask", GLFW.GLFW_KEY_M);
+    public static final KeyMapping SUIT = key("suit", GLFW.GLFW_KEY_N);
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.avengerscraftwars." + name, InputConstants.Type.KEYSYM, code,
@@ -33,10 +35,13 @@ public final class ClientSetup {
     public static void keys(RegisterKeyMappingsEvent event) {
         for (KeyMapping k : KEYS) event.register(k);
         event.register(MENU);
+        event.register(MASK);
+        event.register(SUIT);
     }
 
     @SubscribeEvent
-    public static void hud(RegisterGuiOverlaysEvent event) {
+    public static void overlays(RegisterGuiOverlaysEvent event) {
+        event.registerAboveAll("screen_webs", new ScreenWebs());
         event.registerAboveAll("abilities", new Hud());
     }
 

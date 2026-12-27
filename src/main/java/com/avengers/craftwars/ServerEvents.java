@@ -1,31 +1,128 @@
 package com.avengers.craftwars;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 public class ServerEvents {
+    private record Dodged(Entity threat, long until, long nextAllowed) {}
+
+    private final Map<UUID, Dodged> dodges = new HashMap<>();
+
     @SubscribeEvent
-    public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) Network.sync(player);
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Abilities.tick();
+        Webs.tick(event.getServer());
+        for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) sense(p);
+    }
+
+    /** Spidey sense: notice incoming projectiles and attacking mobs, and dodge. */
+    private void sense(ServerPlayer player) {
+        if (!Power.has(player) || !player.isAlive() || player.isSpectator() || player.isCreative()
+                || Webs.cocooned(player)) return;
+        long now = player.level().getGameTime();
+        Dodged last = dodges.get(player.getUUID());
+        if (last != null && now < last.nextAllowed() && last.nextAllowed() - now <= 60) return;
+
+        Entity threat = null;
+        Vec3 middle = player.getBoundingBox().getCenter();
+        for (Projectile p : player.level().getEntitiesOfClass(Projectile.class, player.getBoundingBox().inflate(7))) {
+            Vec3 v = p.getDeltaMovement();
+            if (p.getOwner() != player && v.length() > 0.3
+                    && v.normalize().dot(middle.subtract(p.position()).normalize()) > 0.93) {
+                threat = p;
+                break;
+            }
+        }
+        if (threat == null) {
+            for (Mob mob : player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(2.5))) {
+                if (mob.getTarget() == player && !Webs.cocooned(mob)) {
+                    threat = mob;
+                    break;
+                }
+            }
+        }
+        if (threat == null) return;
+
+        dodges.put(player.getUUID(), new Dodged(threat, now + 16, now + 50));
+        Vec3 from = threat.position().subtract(player.position()).multiply(1, 0, 1).normalize();
+        Vec3 sideways = new Vec3(-from.z, 0, from.x);
+        if (player.getRandom().nextBoolean()) sideways = sideways.scale(-1);
+        if (!player.level().noCollision(player, player.getBoundingBox().move(sideways.scale(1.5)).deflate(0.05))) {
+            sideways = sideways.scale(-1);
+        }
+        Network.to(player, new Network.Dodge(sideways.scale(0.75).add(0, 0.3, 0)));
+        Network.around(player, new Network.Anim(player.getId(), Abilities.ANIM_DODGE, 12));
     }
 
     @SubscribeEvent
-    public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) Network.sync(player);
+    public void onAttack(LivingAttackEvent event) {
+        // Cocooned creatures cannot hurt anyone
+        if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && Webs.cocooned(attacker)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Dodged d = dodges.get(player.getUUID());
+            if (d != null && player.level().getGameTime() <= d.until()
+                    && (event.getSource().getDirectEntity() == d.threat() || event.getSource().getEntity() == d.threat())) {
+                event.setCanceled(true);
+            }
+        }
     }
 
     @SubscribeEvent
-    public void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) Network.sync(player);
+    public void onLiving(LivingEvent.LivingTickEvent event) {
+        if (!event.getEntity().level().isClientSide()) Webs.tickCreature(event.getEntity());
     }
+
+    @SubscribeEvent
+    public void onStopped(ServerStoppedEvent event) {
+        Abilities.reset();
+        Webs.reset();
+        dodges.clear();
+    }
+
+    private static void refresh(Player entity) {
+        if (entity instanceof ServerPlayer player) {
+            Network.sync(player);
+            Webs.sendTo(player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLogin(PlayerEvent.PlayerLoggedInEvent event) { refresh(event.getEntity()); }
+
+    @SubscribeEvent
+    public void onRespawn(PlayerEvent.PlayerRespawnEvent event) { refresh(event.getEntity()); }
+
+    @SubscribeEvent
+    public void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) { refresh(event.getEntity()); }
 
     @SubscribeEvent
     public void onStartTracking(PlayerEvent.StartTracking event) {
-        if (event.getTarget() instanceof ServerPlayer target && event.getEntity() instanceof ServerPlayer viewer) {
-            Network.syncTo(target, viewer);
+        if (!(event.getEntity() instanceof ServerPlayer viewer)) return;
+        if (event.getTarget() instanceof ServerPlayer target) {
+            Network.to(viewer, new Network.State(target.getUUID(), Power.flags(target)));
+        }
+        if (event.getTarget() instanceof LivingEntity living && Webs.cocooned(living)) {
+            Network.to(viewer, new Network.Webbed(living.getId(), Webs.cocoonTicks(living), true));
         }
     }
 

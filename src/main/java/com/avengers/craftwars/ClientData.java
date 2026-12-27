@@ -1,0 +1,97 @@
+package com.avengers.craftwars;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.*;
+
+/** Everything the client knows: suit states, swings, animations, webs and cooldowns. */
+public final class ClientData {
+    public static final Map<UUID, Integer> FLAGS = new HashMap<>();
+    public static final Map<UUID, Vec3> SWINGS = new HashMap<>();
+    public static final Map<Integer, Act> ANIMS = new HashMap<>();
+    public static final Map<Integer, Web> WEBBED = new HashMap<>();
+    public static List<Barrier> barriers = new ArrayList<>();
+    public static final int[] COOLDOWN = new int[Ability.values().length];
+    public static int ticks, senseTicks;
+
+    public record Act(int type, int start, int length) {}
+    public record Web(int until, int start, boolean cocoon) {}
+
+    public static void clear() {
+        FLAGS.clear();
+        SWINGS.clear();
+        ANIMS.clear();
+        WEBBED.clear();
+        barriers = new ArrayList<>();
+        Arrays.fill(COOLDOWN, 0);
+        senseTicks = 0;
+    }
+
+    public static Act act(Entity e) {
+        Act a = ANIMS.get(e.getId());
+        return a != null && ticks - a.start() < a.length() ? a : null;
+    }
+
+    public static Web web(Entity e) {
+        Web w = e == null ? null : WEBBED.get(e.getId());
+        return w != null && ticks < w.until() ? w : null;
+    }
+
+    public static boolean cocooned(Entity e) {
+        Web w = web(e);
+        return w != null && w.cocoon();
+    }
+
+    static void state(Network.State m) {
+        FLAGS.put(m.player(), m.flags());
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) {
+            Player p = mc.level.getPlayerByUUID(m.player());
+            if (p != null) Power.setFlags(p, m.flags());
+        }
+    }
+
+    static void swing(Network.Swing m) {
+        LocalPlayer me = Minecraft.getInstance().player;
+        if (me != null && me.getUUID().equals(m.player())) return; // own swing is handled locally
+        if (m.on()) SWINGS.put(m.player(), m.anchor()); else SWINGS.remove(m.player());
+    }
+
+    static void anim(Network.Anim m) {
+        ANIMS.put(m.entity(), new Act(m.type(), ticks, m.ticks()));
+    }
+
+    static void shot(Network.Shot m) {
+        Ropes.shoot(m.shooter(), m.to(), m.rightHand());
+    }
+
+    static void webbed(Network.Webbed m) {
+        Web old = WEBBED.get(m.entity());
+        if (old != null && old.cocoon() && !m.cocoon() && ticks < old.until()) return;
+        WEBBED.put(m.entity(), new Web(ticks + m.ticks(), ticks, m.cocoon()));
+    }
+
+    static void barriers(Network.Barriers m) {
+        // Removed barriers break into falling pieces
+        for (Barrier old : barriers) {
+            if (m.list().stream().noneMatch(b -> b.id() == old.id())) Ropes.crumble(old);
+        }
+        barriers = new ArrayList<>(m.list());
+    }
+
+    static void cooldown(Network.Cooldown m) {
+        if (m.ability() >= 0 && m.ability() < COOLDOWN.length) COOLDOWN[m.ability()] = m.ticks();
+    }
+
+    static void dodge(Network.Dodge m) {
+        LocalPlayer me = Minecraft.getInstance().player;
+        if (me == null) return;
+        me.setDeltaMovement(m.push());
+        senseTicks = 25;
+        me.playSound(net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME, 1f, 1.8f);
+    }
+}

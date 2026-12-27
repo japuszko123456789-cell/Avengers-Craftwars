@@ -21,11 +21,11 @@ public class SyringeItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (player instanceof ServerPlayer server) {
             boolean now = !Power.has(server);
-            Power.set(server, now);
+            Power.setFlags(server, now ? Power.POWERED : 0);
             Network.sync(server);
             level.playSound(null, server.blockPosition(), SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS, 1f, 1.5f);
             server.displayClientMessage(Component.literal(now
-                    ? "Spider powers ON! Press H to see your abilities."
+                    ? "Spider powers ON! H = menu, M = mask, N = suit"
                     : "Spider powers removed."), true);
             player.getCooldowns().addCooldown(this, 20);
         }
