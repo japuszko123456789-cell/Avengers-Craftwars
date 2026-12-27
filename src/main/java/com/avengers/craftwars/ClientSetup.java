@@ -1,0 +1,52 @@
+package com.avengers.craftwars;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
+
+@Mod.EventBusSubscriber(modid = CraftwarsMod.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public final class ClientSetup {
+    /** Same order as the Ability enum. */
+    public static final KeyMapping[] KEYS = {
+            key("swing", GLFW.GLFW_KEY_R),
+            key("zip", GLFW.GLFW_KEY_V),
+            key("shot", GLFW.GLFW_KEY_G),
+            key("yank", GLFW.GLFW_KEY_B)
+    };
+    public static final KeyMapping MENU = key("menu", GLFW.GLFW_KEY_H);
+
+    private static KeyMapping key(String name, int code) {
+        return new KeyMapping("key.avengerscraftwars." + name, InputConstants.Type.KEYSYM, code,
+                "key.categories.avengerscraftwars");
+    }
+
+    @SubscribeEvent
+    public static void keys(RegisterKeyMappingsEvent event) {
+        for (KeyMapping k : KEYS) event.register(k);
+        event.register(MENU);
+    }
+
+    @SubscribeEvent
+    public static void hud(RegisterGuiOverlaysEvent event) {
+        event.registerAboveAll("abilities", new Hud());
+    }
+
+    @SubscribeEvent
+    public static void layers(EntityRenderersEvent.AddLayers event) {
+        for (String skin : event.getSkins()) {
+            PlayerRenderer renderer = event.getSkin(skin);
+            if (renderer == null) continue;
+            SuitLayer.model = new PlayerModel<>(event.getEntityModels().bakeLayer(ModelLayers.PLAYER), false);
+            renderer.addLayer(new SuitLayer(renderer));
+        }
+    }
+}

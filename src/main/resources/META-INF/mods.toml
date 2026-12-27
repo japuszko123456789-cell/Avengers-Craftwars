@@ -1,0 +1,9 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="avengerscraftwars"
+version="1.0.0"
+displayName="Avengers Craftwars"
+description="Spider-Man power syringe: suit, wall climbing, web swinging and four abilities."
