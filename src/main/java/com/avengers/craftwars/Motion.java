@@ -73,13 +73,6 @@ public final class Motion {
         float t = (ClientData.ticks - s.flipStart + partial) / 14f;
         float roll = ClientEvents.rollProgress(p, partial);
         if (roll >= 0) t = roll; // landing roll
-        ClientData.Emote emote = ClientData.EMOTES.get(p.getUUID());
-        if (emote != null && emote.id() == Emotes.HANG) { // upside down, swaying a little
-            Vec3 f = Vec3.directionFromRotation(0, p.yBodyRot);
-            float sway = Mth.sin((ClientData.ticks + partial) * 0.06f) * 0.07f;
-            float turn = Math.min(1, (ClientData.ticks - emote.start() + partial) / 10f);
-            return new Quaternionf().rotationAxis(Mth.PI * turn + sway, (float) f.x, 0, (float) f.z);
-        }
         if (t >= 0 && t < 1) { // somersault
             float ease = t * t * (3 - 2 * t);
             Vec3 f = Vec3.directionFromRotation(0, p.yBodyRot);

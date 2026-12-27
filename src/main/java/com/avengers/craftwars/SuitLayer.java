@@ -86,11 +86,8 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
     private static void pose(PlayerModel<AbstractClientPlayer> model, AbstractClientPlayer player,
                              float partialTick, float age) {
         ClientData.Act act = ClientData.act(player);
-        ClientData.Emote emote = ClientData.EMOTES.get(player.getUUID());
         Vec3 anchor = ClientData.SWINGS.get(player.getUUID());
-        if (emote != null) {
-            emotePose(model, emote, age);
-        } else if (act != null && act.type() == Abilities.ANIM_ROLL) {
+        if (act != null && act.type() == Abilities.ANIM_ROLL) {
             float k = Mth.sin(Mth.PI * Mth.clamp((ClientData.ticks - act.start() + partialTick) / act.length(), 0, 1));
             set(model.rightArm, -1.4f * k, 0, -0.35f * k);
             set(model.leftArm, -1.4f * k, 0, 0.35f * k);
@@ -151,37 +148,6 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             set(model.leftLeg, -0.5f + step * 0.55f, -0.3f, -0.35f);
             model.head.xRot = -0.5f;
             model.head.yRot = 0f;
-        }
-    }
-
-    private static void emotePose(PlayerModel<AbstractClientPlayer> model, ClientData.Emote emote, float age) {
-        float breathe = Mth.sin(age * 0.1f) * 0.05f;
-        model.head.yRot = 0;
-        model.head.zRot = 0;
-        if (emote.id() == Emotes.HANG) { // hands on the line, one knee up
-            set(model.rightArm, -1.35f + breathe, -0.45f, 0);
-            set(model.leftArm, -1.0f - breathe, 0.5f, 0);
-            set(model.rightLeg, -1.5f, 0.35f, 0);
-            set(model.leftLeg, -0.15f + breathe, 0, -0.05f);
-            model.head.xRot = 0.1f;
-        } else if (emote.id() == Emotes.LANDING) { // one hand on the ground, one flung back
-            set(model.rightArm, -0.6f, 0, -0.1f);
-            set(model.leftArm, 0.9f, 0, -1.2f + breathe);
-            set(model.rightLeg, -1.5f, 0.35f, 0.1f);
-            set(model.leftLeg, 0.9f, 0, -0.5f);
-            model.body.xRot = 0.4f;
-            model.head.xRot = -0.3f;
-            model.head.y += 2;
-            model.body.y += 2;
-            model.rightArm.y += 2;
-            model.leftArm.y += 2;
-        } else { // thwip!
-            float bounce = Math.max(0, Mth.sin(age * 0.35f));
-            set(model.rightArm, -Mth.HALF_PI - bounce * 0.3f, -0.15f, 0);
-            set(model.leftArm, -0.4f, 0, -2.3f - bounce * 0.2f);
-            set(model.rightLeg, -0.25f, 0, 0.2f);
-            set(model.leftLeg, 0.25f, 0, -0.25f);
-            model.head.zRot = 0.2f;
         }
     }
 

@@ -41,7 +41,6 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-        Emotes.reset();
         ClientData.clear();
         cocoonLook = null;
         Ropes.clear();
@@ -69,11 +68,6 @@ public final class ClientEvents {
         freeze(player);
         webFlakes(mc);
         landing(player);
-        while (ClientSetup.EMOTE.consumeClick()) {
-            if (!Power.isSpider(player)) continue;
-            if (ClientData.EMOTES.containsKey(player.getUUID())) Emotes.stop(); else mc.setScreen(new EmoteScreen());
-        }
-        Emotes.tick(mc, player);
         boolean able = Power.isSpider(player) && !player.isSpectator() && player.isAlive() && !ClientData.cocooned(player);
         if (able) {
             while (ClientSetup.MASK.consumeClick()) Network.send(new Network.Toggle(Power.MASK_OFF));
@@ -359,25 +353,6 @@ public final class ClientEvents {
     public static void world(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         WorldRender.render(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) return;
-        PoseStack pose = event.getPoseStack();
-        Vec3 camera = event.getCamera().getPosition();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        pose.pushPose();
-        pose.translate(-camera.x, -camera.y, -camera.z);
-        for (AbstractClientPlayer p : mc.level.players()) {
-            ClientData.Emote emote = ClientData.EMOTES.get(p.getUUID());
-            Vec3 top = emote != null && emote.id() == Emotes.HANG ? Emotes.ceiling(p) : null;
-            if (top == null) continue;
-            Vec3 front = Vec3.directionFromRotation(0, p.yBodyRot).scale(0.5);
-            Vec3 hands = p.getPosition(event.getPartialTick()).add(front).add(0, 0.45 + hangLift(p), 0);
-            Vec3 above = new Vec3(hands.x, top.y, hands.z);
-            Quads.tube(pose, Quads.rope(buffers, 0), new Vec3[]{above, hands}, new double[]{0.12, 0.12});
-            Quads.splat(pose, buffers, above, new Vec3(0, -1, 0), 0.9, 0);
-        }
-        buffers.endBatch();
-        pose.popPose();
     }
 
     /** Cocooned creatures cannot turn, but they thrash in bursts. */
@@ -410,18 +385,9 @@ public final class ClientEvents {
         pose.pushPose();
         float roll = rollProgress(event.getEntity(), event.getPartialTick());
         if (roll >= 0) pose.translate(0, -0.45 * Math.sin(Math.PI * roll), 0); // close to the floor
-        ClientData.Emote emote = ClientData.EMOTES.get(event.getEntity().getUUID());
-        if (emote != null && emote.id() == Emotes.HANG) pose.translate(0, hangLift(event.getEntity()), 0);
-        if (emote != null && emote.id() == Emotes.LANDING) pose.translate(0, -0.45, 0);
         pose.translate(0, 0.9, 0);
         pose.mulPose(Motion.tilt(event.getEntity(), event.getPartialTick()));
         pose.translate(0, -0.9, 0);
-    }
-
-    /** How far off the floor you hang. */
-    private static double hangLift(Player player) {
-        Vec3 top = Emotes.ceiling(player);
-        return top == null ? 0 : Math.max(0.2, Math.min(1.0, top.y - player.getY() - 2.4));
     }
 
     @SubscribeEvent
