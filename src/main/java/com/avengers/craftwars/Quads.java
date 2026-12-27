@@ -23,6 +23,13 @@ public final class Quads {
         return out;
     }
 
+    /** The light of the world at this spot. */
+    public static int light(Vec3 at) {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        return level == null ? FULL : net.minecraft.client.renderer.LevelRenderer.getLightColor(level,
+                net.minecraft.core.BlockPos.containing(at));
+    }
+
     public static VertexConsumer rope(MultiBufferSource buffers, int stage) {
         return buffers.getBuffer(ROPE[Mth.clamp(stage, 0, 4)]);
     }
@@ -33,7 +40,8 @@ public final class Quads {
 
     /** A flat spider web stuck onto a surface that faces along normal. */
     public static void splat(PoseStack pose, MultiBufferSource buffers, Vec3 at, Vec3 normal, double size,
-                             int stage, int light) {
+                             int stage) {
+        int light = light(at.add(normal.scale(0.2)));
         Vec3 ref = Math.abs(normal.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
         Vec3 x = ref.cross(normal).normalize().scale(size / 2);
         Vec3 y = normal.cross(x).normalize().scale(size / 2);
@@ -44,7 +52,7 @@ public final class Quads {
     }
 
     /** One seamless square tube through all the points, so there are no bumps at the joints. */
-    public static void tube(PoseStack pose, VertexConsumer out, Vec3[] points, double[] widths, int light) {
+    public static void tube(PoseStack pose, VertexConsumer out, Vec3[] points, double[] widths) {
         int n = points.length;
         Vec3[][] rings = new Vec3[n][];
         Vec3 side = null;
@@ -65,6 +73,7 @@ public final class Quads {
         float v = 0;
         for (int i = 0; i < n - 1; i++) {
             float next = v + (float) points[i].distanceTo(points[i + 1]);
+            int light = light(points[i].lerp(points[i + 1], 0.5));
             for (int k = 0; k < 4; k++) {
                 int l = (k + 1) % 4;
                 quad(pose, out, rings[i][k], rings[i][l], rings[i + 1][l], rings[i + 1][k], 0, v, 0.25f, next, light, shades[k]);

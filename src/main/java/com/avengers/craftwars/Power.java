@@ -21,6 +21,14 @@ public final class Power {
     }
 
     public static boolean has(Player player) { return (flags(player) & POWERED) != 0; }
+
+    /** Which hero's powers they have; the number lives above the on/off bits. */
+    public static Hero hero(Player player) {
+        int id = flags(player) >> 8;
+        return id >= 0 && id < Hero.values().length ? Hero.values()[id] : Hero.SPIDERMAN;
+    }
+
+    public static boolean isSpider(Player player) { return has(player) && hero(player) == Hero.SPIDERMAN; }
     public static boolean suited(Player player) { return has(player) && (flags(player) & SUIT_OFF) == 0; }
     public static boolean masked(Player player) { return suited(player) && (flags(player) & MASK_OFF) == 0; }
 
@@ -49,7 +57,7 @@ public final class Power {
     }
 
     public static boolean climbing(Player player) {
-        return has(player) && !player.onGround() && !player.isInWater() && !player.isPassenger()
+        return isSpider(player) && !player.onGround() && !player.isInWater() && !player.isPassenger()
                 && !player.getAbilities().flying && !player.isFallFlying() && touchingWall(player) && tallWall(player);
     }
 }

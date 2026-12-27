@@ -14,7 +14,7 @@ import java.util.*;
 public final class Motion {
     private static final class State {
         Vec3 up = new Vec3(0, 1, 0), oldUp = up;
-        boolean swinging, wall;
+        boolean swinging;
         int flipStart = -100;
         float speed, oldSpeed;
     }
@@ -49,16 +49,9 @@ public final class Motion {
             Vec3 anchor = ClientData.SWINGS.get(p.getUUID());
             Vec3 v = p.position().subtract(p.xo, p.yo, p.zo);
             Vec3 target = new Vec3(0, 1, 0);
-            s.wall = false;
             if (anchor != null) {
-                Vec3 normal = p.onGround() ? null : wallNormal(p);
-                if (normal != null) { // feet on the wall, body sideways
-                    s.wall = true;
-                    target = normal.add(0, 0.3, 0).normalize();
-                } else {
-                    Vec3 d = anchor.subtract(p.position().add(0, 0.9, 0)).normalize();
-                    target = new Vec3(d.x, Math.max(d.y, 0.3), d.z).normalize();
-                }
+                Vec3 d = anchor.subtract(p.position().add(0, 0.9, 0)).normalize();
+                target = new Vec3(d.x, Math.max(d.y, 0.3), d.z).normalize();
                 if (v.horizontalDistanceSqr() > 0.01) {
                     p.yBodyRot = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
                 }
@@ -70,10 +63,6 @@ public final class Motion {
             float speed = anchor != null ? (float) Math.min(v.length(), 1.6) : 0;
             s.speed += (speed - s.speed) * 0.2f;
         }
-    }
-
-    public static boolean onWall(Player p) {
-        return of(p).wall;
     }
 
     /** Rotation of the whole body around its middle. */
@@ -112,18 +101,17 @@ public final class Motion {
         float[] out = {0, 0};
         if (mc.player == null || mc.getCameraEntity() != mc.player || !mc.options.getCameraType().isFirstPerson()) return out;
         State s = of(mc.player);
-        Vec3 up = s.oldUp.lerp(s.up, partial);
-        Vec3 f = Vec3.directionFromRotation(0, mc.player.getViewYRot(partial));
-        double side = up.x * -f.z + up.z * f.x;
-        double forward = up.x * f.x + up.z * f.z;
-        out[0] = (float) Mth.clamp(forward * 28, -25, 25);
-        out[1] = (float) Mth.clamp(side * (s.wall ? 45 : 32), -38, 38);
-
-        float flip = (ClientData.ticks - s.flipStart + partial) / 14f;
-        float roll = ClientEvents.rollProgress(mc.player, partial);
-        float t = roll >= 0 ? roll : flip;
-        if (t >= 0 && t < 1) {
-            out[0] += Cam.spin ? t * t * (3 - 2 * t) * 360 : (float) Math.sin(Math.PI * t) * 30;
+        if (Settings.CAMERA_TILT.get()) {
+            Vec3 up = s.oldUp.lerp(s.up, partial);
+            Vec3 f = Vec3.directionFromRotation(0, mc.player.getViewYRot(partial));
+            out[0] = (float) Mth.clamp((up.x * f.x + up.z * f.z) * 28, -25, 25);
+            out[1] = (float) Mth.clamp((up.x * -f.z + up.z * f.x) * 32, -30, 30);
+        }
+        if (Settings.CAMERA_ROLL.get()) {
+            float flip = (ClientData.ticks - s.flipStart + partial) / 14f;
+            float roll = ClientEvents.rollProgress(mc.player, partial);
+            float t = roll >= 0 ? roll : flip;
+            if (t >= 0 && t < 1) out[0] += t * t * (3 - 2 * t) * 360;
         }
         return out;
     }

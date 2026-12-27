@@ -28,7 +28,7 @@ public final class Emotes {
     public static void start(int id) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || !Power.has(player) || ClientData.cocooned(player)) return;
+        if (player == null || !Power.isSpider(player) || ClientData.cocooned(player)) return;
         if (!player.onGround() || ClientData.SWINGS.containsKey(player.getUUID())) {
             say(player, "Stand still on the ground to emote");
             return;
@@ -70,7 +70,7 @@ public final class Emotes {
         var o = mc.options;
         boolean busy = o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown()
                 || o.keyJump.isDown() || o.keyShift.isDown() || o.keyAttack.isDown() || player.hurtTime > 0;
-        if (ClientData.ticks - emote.start() > 5 && busy || !Power.has(player)) stop();
+        if (ClientData.ticks - emote.start() > 5 && busy || !Power.isSpider(player)) stop();
     }
 
     private static void say(LocalPlayer player, String text) {

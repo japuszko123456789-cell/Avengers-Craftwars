@@ -225,7 +225,6 @@ public final class Ropes {
     private static void draw(PoseStack pose, MultiBufferSource buffers, Rope r, float partial) {
         Minecraft mc = Minecraft.getInstance();
         int stage = r.stage();
-        int light = 0x00D000F0;
         double width = r.width * (1 - stage * 0.1);
         Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
         Vec3[] points = new Vec3[r.now.length];
@@ -238,7 +237,7 @@ public final class Ropes {
             // thinner near your own eyes so it never fills the screen
             widths[i] = width * Math.min(1, 0.25 + points[i].distanceTo(eye) * 0.3);
         }
-        Quads.tube(pose, Quads.rope(buffers, stage), points, widths, light);
-        if (r.wall != null && r.age >= r.flight) Quads.splat(pose, buffers, r.end, r.wall, 0.8, stage, light);
+        Quads.tube(pose, Quads.rope(buffers, stage), points, widths);
+        if (r.wall != null && r.age >= r.flight) Quads.splat(pose, buffers, r.end, r.wall, 0.8, stage);
     }
 }

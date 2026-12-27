@@ -22,6 +22,7 @@ public final class ClientData {
     public record Emote(int id, int start) {}
     public record Wrapping(int hits, int until) {}
     public static Vec3 preview;
+    public static int myBarriers;
     public static int attachedAt;
     public static final int[] COOLDOWN = new int[Ability.values().length];
     public static int ticks, senseTicks;
@@ -41,6 +42,7 @@ public final class ClientData {
         ANIMS.clear();
         WEBBED.clear();
         barriers = new ArrayList<>();
+        myBarriers = 0;
         Arrays.fill(COOLDOWN, 0);
         senseTicks = 0;
     }
@@ -98,6 +100,7 @@ public final class ClientData {
             if (m.list().stream().noneMatch(b -> b.id() == old.id())) Ropes.crumble(old);
         }
         barriers = new ArrayList<>(m.list());
+        myBarriers = m.own();
         for (Barrier b : barriers) BORN.putIfAbsent(b.id(), ticks);
         BORN.keySet().removeIf(id -> barriers.stream().noneMatch(b -> b.id() == id));
     }
@@ -107,7 +110,7 @@ public final class ClientData {
     }
 
     static void wrap(Network.Wrap m) {
-        WRAPPING.put(m.entity(), new Wrapping(m.hits(), ticks + 30));
+        WRAPPING.put(m.entity(), new Wrapping(m.hits(), ticks + 40));
     }
 
     public static Wrapping wrapping(Entity e) {
@@ -134,6 +137,6 @@ public final class ClientData {
         if (me == null) return;
         me.setDeltaMovement(m.push());
         senseTicks = 25;
-        me.playSound(net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME, 1f, 1.8f);
+        me.playSound(Sounds.SENSE.get(), 1f, 1f);
     }
 }

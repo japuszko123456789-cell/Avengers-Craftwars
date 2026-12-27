@@ -45,12 +45,11 @@ public final class Webs {
     }
 
     private static void send(ServerLevel level) {
-        Network.Barriers message = new Network.Barriers(in(level));
-        for (ServerPlayer p : level.players()) Network.to(p, message);
+        for (ServerPlayer p : level.players()) sendTo(p);
     }
 
     public static void sendTo(ServerPlayer player) {
-        Network.to(player, new Network.Barriers(in(player.serverLevel())));
+        Network.to(player, new Network.Barriers(in(player.serverLevel()), count(player)));
     }
 
     public static void tick(MinecraftServer server) {

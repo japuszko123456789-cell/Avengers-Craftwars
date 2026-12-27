@@ -36,6 +36,7 @@ public final class ClientEvents {
     private static Vec3 zipTarget;
     private static int zipTicks;
     private static float[] cocoonLook;
+    private static int boingAt;
     private static double highest = -1.0E9;
 
     @SubscribeEvent
@@ -69,11 +70,11 @@ public final class ClientEvents {
         webFlakes(mc);
         landing(player);
         while (ClientSetup.EMOTE.consumeClick()) {
-            if (!Power.has(player)) continue;
+            if (!Power.isSpider(player)) continue;
             if (ClientData.EMOTES.containsKey(player.getUUID())) Emotes.stop(); else mc.setScreen(new EmoteScreen());
         }
         Emotes.tick(mc, player);
-        boolean able = Power.has(player) && !player.isSpectator() && player.isAlive() && !ClientData.cocooned(player);
+        boolean able = Power.isSpider(player) && !player.isSpectator() && player.isAlive() && !ClientData.cocooned(player);
         if (able) {
             while (ClientSetup.MASK.consumeClick()) Network.send(new Network.Toggle(Power.MASK_OFF));
             while (ClientSetup.SUIT.consumeClick()) Network.send(new Network.Toggle(Power.SUIT_OFF));
@@ -91,7 +92,14 @@ public final class ClientEvents {
         // Barriers push your own player here, because you control your own movement
         if (!player.isSpectator()) {
             for (Barrier b : ClientData.barriers) {
-                if (b.bounds().intersects(player.getBoundingBox())) b.push(player);
+                if (!b.bounds().intersects(player.getBoundingBox())) continue;
+                Vec3 before = player.getDeltaMovement();
+                b.push(player);
+                // twang when you run into it
+                if (before.distanceTo(player.getDeltaMovement()) > 0.08 && ClientData.ticks - boingAt > 12) {
+                    boingAt = ClientData.ticks;
+                    player.playSound(Sounds.BOING.get(), 0.8f, 0.9f + player.getRandom().nextFloat() * 0.3f);
+                }
             }
         }
         Ropes.tick();
@@ -99,7 +107,7 @@ public final class ClientEvents {
 
     /** Land from 4 blocks or more and you roll out of it. */
     private static void landing(LocalPlayer player) {
-        boolean safe = !Power.has(player) || anchor != null || zipTarget != null || player.isInWater()
+        boolean safe = !Power.isSpider(player) || anchor != null || zipTarget != null || player.isInWater()
                 || player.getAbilities().flying || player.isFallFlying() || player.isPassenger()
                 || Power.climbing(player) || ClientData.cocooned(player);
         if (safe) {
@@ -112,7 +120,7 @@ public final class ClientEvents {
                 Network.send(new Network.Roll());
                 Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
                 player.setDeltaMovement(look.x * 0.6, 0, look.z * 0.6);
-                player.playSound(net.minecraft.sounds.SoundEvents.WOOL_STEP, 1.2f, 0.7f);
+                player.playSound(Sounds.ROLL.get(), 1f, 0.9f + player.getRandom().nextFloat() * 0.2f);
             }
             highest = player.getY();
         }
@@ -182,6 +190,7 @@ public final class ClientEvents {
         ClientData.SWINGS.remove(player.getUUID());
         ClientData.COOLDOWN[Ability.SWING.ordinal()] = Ability.SWING.cooldown;
         Network.send(new Network.SwingInput(false, Vec3.ZERO));
+        player.playSound(Sounds.RELEASE.get(), 0.7f, 0.9f + player.getRandom().nextFloat() * 0.3f);
         if (fling) {
             Vec3 v = player.getDeltaMovement();
             player.setDeltaMovement(v.x * 1.2, v.y + 0.4, v.z * 1.2);
@@ -198,6 +207,10 @@ public final class ClientEvents {
             boolean usable = ClientData.COOLDOWN[Ability.SWING.ordinal()] <= 0 && !player.isPassenger()
                     && !player.getAbilities().flying;
             if (!usable) return;
+            if (nextToWall(player)) { // never swing while pressed against a wall
+                if (pressed) player.displayClientMessage(Component.literal("Too close to a wall to swing"), true);
+                return;
+            }
             if (!down) { // show where the web would go
                 if (!player.onGround()) ClientData.preview = findAnchor(mc, player);
                 return;
@@ -223,10 +236,18 @@ public final class ClientEvents {
             ClientData.SWINGS.put(player.getUUID(), anchor);
             ClientData.attachedAt = ClientData.ticks;
             Network.send(new Network.SwingInput(true, anchor));
-            player.playSound(net.minecraft.sounds.SoundEvents.FISHING_BOBBER_THROW, 1f, 1.4f);
-            player.playSound(net.minecraft.sounds.SoundEvents.WOOL_PLACE, 1f, 1.6f);
+            float pitch = 0.9f + player.getRandom().nextFloat() * 0.25f;
+            player.playSound(Sounds.THWIP.get(), 0.8f, pitch);
+            player.playSound(Sounds.STICK.get(), 0.6f, pitch);
+            mc.getSoundManager().play(new WindSound(player));
         }
 
+        if (nextToWall(player)) {
+            Vec3 away = Motion.wallNormal(player);
+            release(player, false);
+            player.setDeltaMovement(away.x * 0.15, Math.min(0.1, player.getDeltaMovement().y), away.z * 0.15);
+            return;
+        }
         // Let go, or the ceiling block was broken
         if (!down || !attachedStill(mc)) {
             release(player, true);
@@ -246,16 +267,12 @@ public final class ClientEvents {
         }
         if (mc.options.keyJump.isDown()) rope = Math.max(2.5, rope - 0.25); // Space reels in
         if (v.length() > 2.0) v = v.normalize().scale(2.0);
-        // Running along a wall: keep speed, barely sink, stay pressed to it
-        Vec3 normal = player.onGround() ? null : Motion.wallNormal(player);
-        if (normal != null && v.horizontalDistance() > 0.15) {
-            double into = v.dot(normal);
-            v = v.subtract(normal.scale(into)).add(normal.scale(-0.03));
-            v = new Vec3(v.x * 1.02, Math.max(v.y + 0.05, -0.06), v.z * 1.02);
-            if (mc.options.keyJump.isDown()) v = v.add(normal.scale(0.3)).add(0, 0.2, 0);
-        }
         player.setDeltaMovement(v);
         player.fallDistance = 0;
+    }
+
+    private static boolean nextToWall(LocalPlayer player) {
+        return !player.onGround() && Motion.wallNormal(player) != null;
     }
 
     /** True while a block still touches the attach point. */
@@ -291,6 +308,7 @@ public final class ClientEvents {
                 zipTarget = hit.getLocation();
                 zipTicks = 0;
                 Ropes.shoot(player.getId(), zipTarget, true);
+                player.playSound(Sounds.THWIP.get(), 0.9f, 1.15f);
             }
         }
     }
@@ -355,8 +373,8 @@ public final class ClientEvents {
             Vec3 front = Vec3.directionFromRotation(0, p.yBodyRot).scale(0.5);
             Vec3 hands = p.getPosition(event.getPartialTick()).add(front).add(0, 0.45 + hangLift(p), 0);
             Vec3 above = new Vec3(hands.x, top.y, hands.z);
-            Quads.tube(pose, Quads.rope(buffers, 0), new Vec3[]{above, hands}, new double[]{0.12, 0.12}, 0x00D000F0);
-            Quads.splat(pose, buffers, above, new Vec3(0, -1, 0), 0.9, 0, 0x00D000F0);
+            Quads.tube(pose, Quads.rope(buffers, 0), new Vec3[]{above, hands}, new double[]{0.12, 0.12});
+            Quads.splat(pose, buffers, above, new Vec3(0, -1, 0), 0.9, 0);
         }
         buffers.endBatch();
         pose.popPose();
@@ -427,7 +445,9 @@ public final class ClientEvents {
         if (!event.usedConfiguredFov()) return; // that one is for the hands
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null) {
-            event.setFOV(event.getFOV() * (1 + Motion.speed(player, (float) event.getPartialTick()) * 0.12));
+            if (Settings.CAMERA_TILT.get()) {
+                event.setFOV(event.getFOV() * (1 + Motion.speed(player, (float) event.getPartialTick()) * 0.12));
+            }
         }
         Motion.worldFov = event.getFOV();
     }
@@ -436,7 +456,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void hideSkin(RenderPlayerEvent.Pre event) {
         Player player = event.getEntity();
-        if (Power.has(player) && !player.isInvisible() && !player.isSpectator()) {
+        if (Power.isSpider(player) && !player.isInvisible() && !player.isSpectator()) {
             event.getRenderer().getModel().setAllVisible(false);
         }
     }
@@ -445,7 +465,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void hands(RenderHandEvent event) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !Power.has(player) || SuitLayer.wide == null) return;
+        if (player == null || !Power.isSpider(player) || SuitLayer.wide == null) return;
         ClientData.Act act = ClientData.act(player);
         boolean swinging = ClientData.SWINGS.containsKey(player.getUUID());
         boolean tether = ClientData.TETHERS.containsKey(player.getUUID());

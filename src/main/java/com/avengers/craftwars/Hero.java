@@ -1,0 +1,22 @@
+package com.avengers.craftwars;
+
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * The superheroes in the mod. To add one: add an entry here with its suit skin and abilities,
+ * register a syringe for it in CraftwarsMod, and write its ability code.
+ * Only ever add new heroes at the end, because players save the number.
+ */
+public enum Hero {
+    SPIDERMAN("Spider-Man", "spiderman", Ability.values());
+
+    public final String title;
+    public final ResourceLocation suit;
+    public final Ability[] abilities;
+
+    Hero(String title, String skin, Ability[] abilities) {
+        this.title = title;
+        this.suit = new ResourceLocation(CraftwarsMod.ID, "textures/entity/" + skin + ".png");
+        this.abilities = abilities;
+    }
+}

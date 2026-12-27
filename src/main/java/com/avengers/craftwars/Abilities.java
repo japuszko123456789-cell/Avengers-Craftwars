@@ -4,7 +4,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -23,6 +22,7 @@ import java.util.*;
 public final class Abilities {
     public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4, ANIM_ROLL = 5;
 
+    public static final int NEEDED = 7;
     private static final Map<String, Long> READY_AT = new HashMap<>();
     private record Point(ServerPlayer player, Vec3 at, net.minecraft.core.BlockPos block, long until) {}
 
@@ -33,7 +33,7 @@ public final class Abilities {
         ServerPlayer player;
         LivingEntity target; // only for the cocoon
         boolean cocoon;
-        int shots, age;
+        int shots, age, hits;
     }
 
     public static void reset() {
@@ -43,7 +43,7 @@ public final class Abilities {
     }
 
     public static void use(ServerPlayer player, int id) {
-        if (!Power.has(player) || player.isSpectator() || !player.isAlive() || Webs.cocooned(player)) return;
+        if (!Power.isSpider(player) || player.isSpectator() || !player.isAlive() || Webs.cocooned(player)) return;
         if (id < 1 || id >= Ability.values().length) return;
         Ability ability = Ability.values()[id];
         String key = player.getUUID() + ":" + id;
@@ -78,7 +78,8 @@ public final class Abilities {
         Vec3 point = block.getLocation();
         Network.around(player, new Network.Shot(player.getId(), point, true));
         Network.around(player, new Network.Anim(player.getId(), ANIM_BARRIER, 8));
-        sound(player, SoundEvents.FISHING_BOBBER_THROW, 1.2f);
+        sound(player, Sounds.THWIP.get(), 1.1f);
+        sound(player, Sounds.BOING.get(), 1.2f);
         Point pending = FIRST_POINT.remove(player.getUUID());
         Vec3 first = pending == null ? null : pending.at();
         if (first == null || first.distanceTo(point) < 1) {
@@ -107,10 +108,10 @@ public final class Abilities {
         v.player = player;
         v.target = target;
         v.cocoon = cocoon;
-        v.shots = cocoon ? 20 : 4;
+        v.shots = cocoon ? 10 : 4;
         VOLLEYS.add(v);
         Network.around(player, new Network.Anim(player.getId(), cocoon ? ANIM_COCOON : ANIM_SHOT,
-                cocoon ? 46 : 20));
+                cocoon ? 40 : 20));
         return true;
     }
 
@@ -124,6 +125,7 @@ public final class Abilities {
             say(player, "Too big to cocoon! (iron golem size is the limit)");
             return false;
         }
+        Network.around(target, new Network.Wrap(target.getId(), 0));
         return volley(player, target, true);
     }
 
@@ -131,7 +133,7 @@ public final class Abilities {
         // A one-ended web snaps if you wait too long or walk too far
         FIRST_POINT.values().removeIf(f -> {
             ServerPlayer p = f.player();
-            boolean snap = p.hasDisconnected() || !p.isAlive() || !Power.has(p) || Webs.cocooned(p)
+            boolean snap = p.hasDisconnected() || !p.isAlive() || !Power.isSpider(p) || Webs.cocooned(p)
                     || p.server.getTickCount() > f.until() || p.position().distanceTo(f.at()) > 18
                     || p.level().isEmptyBlock(f.block());
             if (snap) Network.around(p, new Network.Tether(p.getUUID(), false, f.at()));
@@ -141,42 +143,59 @@ public final class Abilities {
         while (it.hasNext()) {
             Volley v = it.next();
             ServerPlayer p = v.player;
-            int gap = v.cocoon ? 2 : 4;
-            if (p.hasDisconnected() || !p.isAlive() || !Power.has(p)
+            int gap = 4;
+            if (p.hasDisconnected() || !p.isAlive() || !Power.isSpider(p)
                     || (v.cocoon && (!v.target.isAlive() || v.target.level() != p.level()))) {
                 it.remove();
                 continue;
             }
             if (v.age++ % gap != 0) continue;
             boolean right = v.shots % 2 == 0;
-            LivingEntity hit = v.cocoon ? v.target : aim(p, 24);
+            // cocoon webs only land while you keep your aim on the target
+            LivingEntity hit = v.cocoon ? (onTarget(p, v.target) ? v.target : null) : aim(p, 24);
             Vec3 to;
             if (hit != null) {
                 AABB box = hit.getBoundingBox();
                 to = new Vec3(box.minX + p.getRandom().nextDouble() * box.getXsize(),
                         box.minY + p.getRandom().nextDouble() * box.getYsize(),
                         box.minZ + p.getRandom().nextDouble() * box.getZsize());
-                if (!v.cocoon) {
+                if (v.cocoon) {
+                    Network.around(hit, new Network.Wrap(hit.getId(), ++v.hits));
+                    sound(p, Sounds.STICK.get(), 0.8f + v.hits * 0.08f); // rises as it fills
+                } else {
                     hit.invulnerableTime = 0;
                     hit.hurt(p.damageSources().playerAttack(p), 2f);
                     hit.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 3));
                     Webs.web(hit, 80, false);
                 }
             } else {
-                HitResult miss = p.pick(24, 1f, false);
-                to = miss.getLocation();
+                to = p.pick(24, 1f, false).getLocation();
             }
             Network.around(p, new Network.Shot(p.getId(), to, right));
-            if (v.cocoon) Network.around(v.target, new Network.Wrap(v.target.getId(), 21 - v.shots));
-            sound(p, SoundEvents.SNOWBALL_THROW, 1.3f + p.getRandom().nextFloat() * 0.4f);
-            if (--v.shots == 0) {
-                if (v.cocoon) {
-                    Webs.web(v.target, 1200, true);
-                    sound(p, SoundEvents.WOOL_PLACE, 0.6f);
+            sound(p, Sounds.THWIP.get(), 0.95f + p.getRandom().nextFloat() * 0.3f);
+            --v.shots;
+            if (v.cocoon && v.hits >= NEEDED) {
+                Webs.web(v.target, 1200, true);
+                sound(p, Sounds.COCOON.get(), 1f);
+                it.remove();
+            } else if (v.shots == 0) {
+                if (v.cocoon) { // failed: you only wait 10 seconds to try again
+                    say(p, "Not enough webbing: " + v.hits + "/" + NEEDED);
+                    int id = Ability.COCOON.ordinal();
+                    READY_AT.put(p.getUUID() + ":" + id, (long) p.server.getTickCount() + 200);
+                    Network.to(p, new Network.Cooldown(id, 200));
                 }
                 it.remove();
             }
         }
+    }
+
+    private static boolean onTarget(ServerPlayer p, LivingEntity target) {
+        Vec3 to = target.getBoundingBox().getCenter().subtract(p.getEyePosition());
+        double distance = to.length();
+        double allowed = Math.atan(Math.max(target.getBbWidth(), target.getBbHeight()) / 2 / distance) + Math.toRadians(6);
+        double off = Math.acos(Math.max(-1, Math.min(1, p.getLookAngle().dot(to.normalize()))));
+        return distance < 24 && off <= allowed && p.hasLineOfSight(target);
     }
 
     private static LivingEntity aim(ServerPlayer player, double range) {

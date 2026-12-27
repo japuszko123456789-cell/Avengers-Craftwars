@@ -7,6 +7,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -18,9 +20,9 @@ public class CraftwarsMod {
 
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     public static final RegistryObject<Item> SYRINGE = ITEMS.register("spider_syringe",
-            () -> new SyringeItem(new Item.Properties().stacksTo(1), false));
+            () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.SPIDERMAN, false));
     public static final RegistryObject<Item> EMPTY_SYRINGE = ITEMS.register("empty_syringe",
-            () -> new SyringeItem(new Item.Properties().stacksTo(1), true));
+            () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.SPIDERMAN, true));
 
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("spiderman", () -> CreativeModeTab.builder()
@@ -36,6 +38,8 @@ public class CraftwarsMod {
         var bus = FMLJavaModLoadingContext.get().getModEventBus();
         ITEMS.register(bus);
         TABS.register(bus);
+        Sounds.SOUNDS.register(bus);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Settings.SPEC);
         Network.register();
         MinecraftForge.EVENT_BUS.register(new ServerEvents());
     }

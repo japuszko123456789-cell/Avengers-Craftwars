@@ -1,10 +1,10 @@
 package com.avengers.craftwars;
 
 public enum Ability {
-    SWING("Web Swing", "swing", "Swing from ceilings and high walls.", 20),
+    SWING("Web Swing", "swing", "Swing from ceilings and high walls.", 6),
     BARRIER("Web Barrier", "barrier", "Block 1, then block 2. Sneak: Zip.", 30),
     SHOT("Web Burst", "shot", "Four quick webs that hurt and slow.", 50),
-    COCOON("Web Cocoon", "cocoon", "Wraps a target for 60s. Golem size max.", 1200);
+    COCOON("Web Cocoon", "cocoon", "10 webs: land 7 to cocoon. Golem size max.", 1200);
 
     public final String title, icon, description;
     public final int cooldown; // ticks, 20 = 1 second

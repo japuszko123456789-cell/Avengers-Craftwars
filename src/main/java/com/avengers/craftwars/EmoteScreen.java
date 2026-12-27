@@ -43,12 +43,12 @@ public class EmoteScreen extends Screen {
         g.fill(0, 0, width, height, 0x60000000);
         for (int i = 0; i < 3; i++) {
             double a = Math.toRadians(i * 120);
-            int cx = width / 2 + (int) (Math.sin(a) * 82 * open);
-            int cy = height / 2 - (int) (Math.cos(a) * 72 * open);
+            int cx = width / 2 + (int) (Math.sin(a) * 96 * open);
+            int cy = height / 2 - (int) (Math.cos(a) * 76 * open);
             boolean on = i == choice;
-            int half = on ? 32 : 29;
+            int half = on ? 38 : 35;
             McGui.slot(g, cx - half, cy - half, half * 2, on ? 0xFFD32030 : 0xFF000000);
-            McGui.icon(g, Emotes.ICONS[i], cx - 24, cy - 24, 48);
+            McGui.icon(g, Emotes.ICONS[i], cx - 32, cy - 32, 64);
             g.drawCenteredString(font, Emotes.NAMES[i], cx, cy + half + 4, on ? 0xFFFF55 : 0xFFFFFF);
         }
         McGui.icon(g, "cocoon", width / 2 - 12, height / 2 - 12, 24);

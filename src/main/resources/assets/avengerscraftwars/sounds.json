@@ -1,0 +1,93 @@
+{
+ "thwip": {
+  "subtitle": "Web fired",
+  "sounds": [
+   "avengerscraftwars:thwip0",
+   "avengerscraftwars:thwip1",
+   "avengerscraftwars:thwip2"
+  ]
+ },
+ "stick": {
+  "subtitle": "Web sticks",
+  "sounds": [
+   "avengerscraftwars:stick0",
+   "avengerscraftwars:stick1",
+   "avengerscraftwars:stick2"
+  ]
+ },
+ "release": {
+  "subtitle": "Web released",
+  "sounds": [
+   "avengerscraftwars:release0",
+   "avengerscraftwars:release1"
+  ]
+ },
+ "wind": {
+  "subtitle": "Wind rushing",
+  "sounds": [
+   "avengerscraftwars:wind"
+  ]
+ },
+ "roll": {
+  "subtitle": "Hero rolls",
+  "sounds": [
+   "avengerscraftwars:roll0",
+   "avengerscraftwars:roll1"
+  ]
+ },
+ "suit_on": {
+  "subtitle": "Suit on",
+  "sounds": [
+   "avengerscraftwars:suit_on"
+  ]
+ },
+ "suit_off": {
+  "subtitle": "Suit off",
+  "sounds": [
+   "avengerscraftwars:suit_off"
+  ]
+ },
+ "mask_on": {
+  "subtitle": "Mask on",
+  "sounds": [
+   "avengerscraftwars:mask_on"
+  ]
+ },
+ "mask_off": {
+  "subtitle": "Mask off",
+  "sounds": [
+   "avengerscraftwars:mask_off"
+  ]
+ },
+ "cocoon": {
+  "subtitle": "Cocoon sealed",
+  "sounds": [
+   "avengerscraftwars:cocoon"
+  ]
+ },
+ "boing": {
+  "subtitle": "Web stretches",
+  "sounds": [
+   "avengerscraftwars:boing0",
+   "avengerscraftwars:boing1"
+  ]
+ },
+ "sense": {
+  "subtitle": "Spider sense tingles",
+  "sounds": [
+   "avengerscraftwars:sense"
+  ]
+ },
+ "ready": {
+  "subtitle": "Ability ready",
+  "sounds": [
+   "avengerscraftwars:ready"
+  ]
+ },
+ "syringe": {
+  "subtitle": "Syringe injects",
+  "sounds": [
+   "avengerscraftwars:syringe"
+  ]
+ }
+}

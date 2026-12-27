@@ -47,7 +47,7 @@ public class CocoonLayer<T extends LivingEntity, M extends EntityModel<T>> exten
         ClientData.Wrapping wrapping = ClientData.wrapping(entity);
         int stage;
         if (web != null && web.cocoon()) stage = stage(web);
-        else if (wrapping != null) stage = Math.max(1, 4 - wrapping.hits() / 5);
+        else if (wrapping != null && wrapping.hits() > 0) stage = Math.max(1, 4 - wrapping.hits() / 2);
         else if (web != null) stage = 3;
         else return;
         ResourceLocation texture = new ResourceLocation(CraftwarsMod.ID, "textures/cocoon_" + stage + ".png");

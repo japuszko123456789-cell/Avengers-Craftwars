@@ -26,6 +26,6 @@ public final class McGui {
 
     public static void icon(GuiGraphics g, String name, int x, int y, int size) {
         ResourceLocation tex = new ResourceLocation(CraftwarsMod.ID, "textures/gui/" + name + ".png");
-        g.blit(tex, x, y, size, size, 0f, 0f, 48, 48, 48, 48);
+        g.blit(tex, x, y, size, size, 0f, 0f, 32, 32, 32, 32);
     }
 }

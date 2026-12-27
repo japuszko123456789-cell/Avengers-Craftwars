@@ -32,6 +32,10 @@ public final class WorldRender {
                 wraps(mc, pose, buffers, living, partial);
             }
         }
+        for (Entity e : mc.level.entitiesForRendering()) {
+            ClientData.Wrapping wrapping = ClientData.wrapping(e);
+            if (wrapping != null && !Hands.firstPersonEntity(e)) fillCircle(mc, pose, buffers, e, wrapping.hits(), partial);
+        }
         Vec3 anchor = ClientData.SWINGS.get(mc.player.getUUID());
         if (anchor != null) {
             float age = ClientData.ticks - ClientData.attachedAt + partial;
@@ -42,6 +46,19 @@ public final class WorldRender {
         }
         buffers.endBatch();
         pose.popPose();
+    }
+
+    /** How much web the creature has: above its head like a name tag, a bit to the right. */
+    private static void fillCircle(Minecraft mc, PoseStack pose, MultiBufferSource buffers, Entity e, int hits, float partial) {
+        var camera = mc.gameRenderer.getMainCamera();
+        Vec3 left = new Vec3(camera.getLeftVector().x(), camera.getLeftVector().y(), camera.getLeftVector().z());
+        Vec3 up = new Vec3(camera.getUpVector().x(), camera.getUpVector().y(), camera.getUpVector().z());
+        Vec3 c = e.getPosition(partial).add(0, e.getBbHeight() + 0.55, 0).add(left.scale(-(e.getBbWidth() / 2 + 0.4)));
+        Vec3 r = left.scale(-0.27), u = up.scale(0.27);
+        ResourceLocation texture = new ResourceLocation(CraftwarsMod.ID, "textures/ring_" + Math.min(hits, 7) + ".png");
+        Quads.quad(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)),
+                c.subtract(r).add(u), c.add(r).add(u), c.add(r).subtract(u), c.subtract(r).subtract(u),
+                0, 0, 1, 1, Quads.FULL, 255);
     }
 
     /** Spinning target that always faces you and keeps its size on screen when far. */
@@ -118,7 +135,7 @@ public final class WorldRender {
         }
         for (Vec3 end : new Vec3[]{b.a(), b.b()}) {
             Vec3 face = Ropes.surface(mc.level, end);
-            if (face != null) Quads.splat(pose, buffers, end, face, 1.0, stage, light);
+            if (face != null) Quads.splat(pose, buffers, end, face, 1.0, stage);
         }
     }
 

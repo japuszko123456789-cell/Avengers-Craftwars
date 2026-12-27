@@ -6,8 +6,6 @@ import net.minecraft.world.phys.Vec3;
 
 /** The camera angles that were really used this frame, including the spider movement. */
 public final class Cam {
-    /** Full camera spins during flips and rolls. Can be switched off in the menu. */
-    public static boolean spin = true;
     public static float yaw, pitch, roll;
 
     public static Vec3 look() {

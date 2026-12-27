@@ -34,7 +34,7 @@ public class ServerEvents {
 
     /** Spidey sense: notice incoming projectiles and attacking mobs, and dodge. */
     private void sense(ServerPlayer player) {
-        if (!Power.has(player) || !player.isAlive() || player.isSpectator()
+        if (!Power.isSpider(player) || !player.isAlive() || player.isSpectator()
                 || Webs.cocooned(player)) return;
         long now = player.level().getGameTime();
         Dodged last = dodges.get(player.getUUID());
@@ -128,6 +128,6 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onFall(LivingFallEvent event) {
-        if (event.getEntity() instanceof Player player && Power.has(player)) event.setCanceled(true);
+        if (event.getEntity() instanceof Player player && Power.isSpider(player)) event.setCanceled(true);
     }
 }

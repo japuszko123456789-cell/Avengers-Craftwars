@@ -3,6 +3,7 @@ package com.avengers.craftwars;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -22,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "4", "4"::equals, "4"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "5", "5"::equals, "5"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -30,7 +31,7 @@ public final class Network {
     public record Anim(int entity, int type, int ticks) {}
     public record Shot(int shooter, Vec3 to, boolean rightHand) {}
     public record Webbed(int entity, int ticks, boolean cocoon) {}
-    public record Barriers(List<Barrier> list) {}
+    public record Barriers(List<Barrier> list, int own) {}
     public record Cooldown(int ability, int ticks) {}
     public record Dodge(Vec3 push) {}
     public record Tether(UUID player, boolean on, Vec3 point) {}
@@ -86,14 +87,16 @@ public final class Network {
         toClient(Webbed.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeVarInt(m.ticks()); b.writeBoolean(m.cocoon()); },
                 b -> new Webbed(b.readVarInt(), b.readVarInt(), b.readBoolean()), m -> ClientData.webbed(m));
         toClient(Barriers.class, (m, b) -> {
+                    b.writeVarInt(m.own());
                     b.writeVarInt(m.list().size());
                     for (Barrier w : m.list()) { b.writeVarInt(w.id()); vec(b, w.a()); vec(b, w.b()); vec(b, w.side()); }
                 },
                 b -> {
+                    int own = b.readVarInt();
                     int n = b.readVarInt();
                     List<Barrier> list = new ArrayList<>();
                     for (int i = 0; i < n; i++) list.add(new Barrier(b.readVarInt(), vec(b), vec(b), vec(b)));
-                    return new Barriers(list);
+                    return new Barriers(list, own);
                 }, m -> ClientData.barriers(m));
         toClient(Cooldown.class, (m, b) -> { b.writeVarInt(m.ability()); b.writeVarInt(m.ticks()); },
                 b -> new Cooldown(b.readVarInt(), b.readVarInt()), m -> ClientData.cooldown(m));
@@ -107,20 +110,33 @@ public final class Network {
         toClient(EmoteState.class, (m, b) -> { b.writeUUID(m.player()); b.writeVarInt(m.id()); },
                 b -> new EmoteState(b.readUUID(), b.readVarInt()), m -> ClientData.emote(m));
         toServer(EmoteInput.class, (m, b) -> b.writeVarInt(m.id()), b -> new EmoteInput(b.readVarInt()),
-                (p, m) -> { if (Power.has(p) || m.id() == 0) around(p, new EmoteState(p.getUUID(), m.id())); });
+                (p, m) -> { if (Power.isSpider(p) || m.id() == 0) around(p, new EmoteState(p.getUUID(), m.id())); });
 
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));
         toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },
                 b -> new SwingInput(b.readBoolean(), vec(b)),
-                (p, m) -> { if (Power.has(p)) around(p, new Swing(p.getUUID(), m.on(), m.anchor())); });
+                (p, m) -> {
+                    if (!Power.isSpider(p)) return;
+                    around(p, new Swing(p.getUUID(), m.on(), m.anchor()));
+                    // the swinger hears their own sound instantly, this is for everyone else
+                    p.level().playSound(p, p.blockPosition(), m.on() ? Sounds.THWIP.get() : Sounds.RELEASE.get(),
+                            SoundSource.PLAYERS, 0.8f, 0.9f + p.getRandom().nextFloat() * 0.3f);
+                });
         toServer(Roll.class, (m, b) -> {}, b -> new Roll(), (p, m) -> {
-            if (Power.has(p)) around(p, new Anim(p.getId(), Abilities.ANIM_ROLL, 12));
+            if (!Power.isSpider(p)) return;
+            around(p, new Anim(p.getId(), Abilities.ANIM_ROLL, 12));
+            p.level().playSound(p, p.blockPosition(), Sounds.ROLL.get(), SoundSource.PLAYERS, 1f, 1f);
         });
         toServer(Toggle.class, (m, b) -> b.writeVarInt(m.flag()), b -> new Toggle(b.readVarInt()), (p, m) -> {
-            if (Power.has(p) && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
+            if (Power.isSpider(p) && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
                 Power.setFlags(p, Power.flags(p) ^ m.flag());
                 sync(p);
+                boolean on = (Power.flags(p) & m.flag()) == 0;
+                var sound = m.flag() == Power.SUIT_OFF ? (on ? Sounds.SUIT_ON : Sounds.SUIT_OFF)
+                        : (on ? Sounds.MASK_ON : Sounds.MASK_OFF);
+                p.level().playSound(null, p.blockPosition(), sound.get(), SoundSource.PLAYERS, 1f,
+                        0.95f + p.getRandom().nextFloat() * 0.1f);
             }
         });
     }

@@ -68,13 +68,13 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             model.rightPants.visible = player.isModelPartShown(PlayerModelPart.RIGHT_PANTS_LEG);
             model.leftPants.visible = player.isModelPartShown(PlayerModelPart.LEFT_PANTS_LEG);
         }
-        draw(model, pose, buffers, light, suit ? TEXTURE : skin);
+        draw(model, pose, buffers, light, suit ? Power.hero(player).suit : skin);
 
         model.setAllVisible(false);
         model.head.visible = true;
         boolean mask = Power.masked(player);
         model.hat.visible = mask || player.isModelPartShown(PlayerModelPart.HAT);
-        draw(model, pose, buffers, light, mask ? TEXTURE : skin);
+        draw(model, pose, buffers, light, mask ? Power.hero(player).suit : skin);
     }
 
     private static void draw(PlayerModel<AbstractClientPlayer> model, PoseStack pose, MultiBufferSource buffers,
@@ -111,12 +111,7 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             float rise = (float) Mth.clamp(v.y * 1.5, -1, 1);
             float sway = Mth.sin(age * 0.3f) * 0.12f;
             set(model.rightArm, -Mth.PI, 0, 0);
-            if (Motion.onWall(player)) {
-                float run = Mth.sin(age * 0.9f);
-                set(model.leftArm, run * 0.9f, 0, -0.5f);
-                set(model.rightLeg, run * 1.1f, 0, 0.08f);
-                set(model.leftLeg, -run * 1.1f, 0, -0.08f);
-            } else if (rise > 0.25f) {
+            if (rise > 0.25f) {
                 set(model.leftArm, -0.5f, 0, -1.4f);
                 set(model.rightLeg, -1.5f * rise + sway, 0, 0.15f);
                 set(model.leftLeg, -0.5f * rise - sway, 0, -0.3f);

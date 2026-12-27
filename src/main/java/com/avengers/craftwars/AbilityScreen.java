@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 
 public class AbilityScreen extends Screen {
-    private Button mask, suit, spin;
+    private Button mask, suit, tilt, spin;
     private final long opened = System.currentTimeMillis();
     private final float[] hover = new float[Ability.values().length];
     private int selected;
@@ -21,14 +21,21 @@ public class AbilityScreen extends Screen {
 
     @Override
     protected void init() {
-        int y = height / 2 + 78, x = width / 2 - 170;
+        int y = height / 2 + 82, x = width / 2 - 170;
         mask = addRenderableWidget(Button.builder(Component.empty(),
-                b -> Network.send(new Network.Toggle(Power.MASK_OFF))).bounds(x, y, 82, 20).build());
+                b -> Network.send(new Network.Toggle(Power.MASK_OFF))).bounds(x, y, 56, 20).build());
         suit = addRenderableWidget(Button.builder(Component.empty(),
-                b -> Network.send(new Network.Toggle(Power.SUIT_OFF))).bounds(x + 86, y, 82, 20).build());
-        spin = addRenderableWidget(Button.builder(Component.empty(),
-                b -> Cam.spin = !Cam.spin).bounds(x + 172, y, 100, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x + 276, y, 64, 20).build());
+                b -> Network.send(new Network.Toggle(Power.SUIT_OFF))).bounds(x + 59, y, 56, 20).build());
+        tilt = addRenderableWidget(Button.builder(Component.empty(), b -> flip(Settings.CAMERA_TILT))
+                .bounds(x + 118, y, 86, 20).build());
+        spin = addRenderableWidget(Button.builder(Component.empty(), b -> flip(Settings.CAMERA_ROLL))
+                .bounds(x + 207, y, 86, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x + 296, y, 44, 20).build());
+    }
+
+    private static void flip(net.minecraftforge.common.ForgeConfigSpec.BooleanValue value) {
+        value.set(!value.get());
+        value.save();
     }
 
     private static float ease(float t) {
@@ -37,9 +44,9 @@ public class AbilityScreen extends Screen {
     }
 
     private int cardAt(double mx, double my) {
-        int x = width / 2 - 64, y = height / 2 - 82;
+        int x = width / 2 - 64, y = height / 2 - 84;
         for (int i = 0; i < 4; i++) {
-            if (mx >= x && mx < x + 234 && my >= y + i * 32 && my < y + i * 32 + 30) return i;
+            if (mx >= x && mx < x + 234 && my >= y + i * 34 && my < y + i * 34 + 32) return i;
         }
         return -1;
     }
@@ -70,15 +77,16 @@ public class AbilityScreen extends Screen {
         mask.active = powered && !suitOff;
         mask.setMessage(Component.literal((flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
         suit.setMessage(Component.literal(suitOff ? "Suit on" : "Suit off"));
-        spin.setMessage(Component.literal("Camera spin: " + (Cam.spin ? "ON" : "OFF")));
+        tilt.setMessage(Component.literal("Cam tilt: " + (Settings.CAMERA_TILT.get() ? "ON" : "OFF")));
+        spin.setMessage(Component.literal("Cam roll: " + (Settings.CAMERA_ROLL.get() ? "ON" : "OFF")));
 
-        int left = width / 2 - 176, top = height / 2 - 110, bottom = height / 2 + 104;
+        int left = width / 2 - 176, top = height / 2 - 110, bottom = height / 2 + 106;
         float open = ease(time / 0.3f);
         int cx = width / 2, cy = height / 2 - 3;
-        McGui.panel(g, cx - (int) (176 * open), cy - (int) (107 * open), cx + (int) (176 * open), cy + (int) (107 * open));
+        McGui.panel(g, cx - (int) (176 * open), cy - (int) (110 * open), cx + (int) (176 * open), cy + (int) (110 * open));
         if (time < 0.25f) return;
 
-        McGui.icon(g, "swing", left + 8, top + 4, 24);
+        McGui.icon(g, "swing", left + 6, top + 2, 28);
         label(g, "Spider-Man", left + 36, top + 8, 0x303030);
         label(g, powered ? "Powers active" : "Use the syringe to get powers", left + 36, top + 18,
                 powered ? 0x1B6B22 : 0x707070);
@@ -99,10 +107,9 @@ public class AbilityScreen extends Screen {
             if (time < 0.25f + i * 0.06f) continue;
             float in = ease((time - 0.25f - i * 0.06f) / 0.3f);
             int x = width / 2 - 64 + (int) ((1 - in) * 250) - (int) (hover[i] * 4);
-            int y = height / 2 - 82 + i * 32;
+            int y = height / 2 - 84 + i * 34;
             int cool = ClientData.COOLDOWN[i];
-            McGui.slot(g, x, y, 30, i == selected ? 0xFFD32030 : 0xFF000000);
-            Hud.slot(g, x + 3, y + 3, 24, a, cool, false);
+            Hud.slot(g, x, y, 32, a, cool, false);
             g.fill(x + 34, y, x + 234, y + 30, i == selected || i == over ? 0xFFDBDBDB : 0xFFB4B4B4);
             label(g, a.title, x + 40, y + 5, 0x202020);
             label(g, "[" + ClientSetup.KEYS[i].getTranslatedKeyMessage().getString() + "]", x + 140, y + 5, 0x7A1018);
@@ -114,9 +121,9 @@ public class AbilityScreen extends Screen {
             for (int s = x + 50; s < x + 228; s += 10) g.fill(s, y + 19, s + 1, y + 24, 0x60000000);
         }
         String info = Ability.values()[selected].description;
-        label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 50, 0x303030);
+        label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 55, 0x303030);
         String tip = "Swing: scroll to change web length";
-        label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 63, 0x606060);
+        label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 68, 0x606060);
         super.render(g, mouseX, mouseY, partialTick);
     }
 
