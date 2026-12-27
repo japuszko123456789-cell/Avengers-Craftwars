@@ -57,6 +57,12 @@ public final class Emotes {
         }
     }
 
+    /** Leaving the world: just give the camera back. */
+    public static void reset() {
+        if (before != null) Minecraft.getInstance().options.setCameraType(before);
+        before = null;
+    }
+
     /** Moving, jumping, sneaking, hitting or getting hurt ends your emote. */
     public static void tick(Minecraft mc, LocalPlayer player) {
         ClientData.Emote emote = ClientData.EMOTES.get(player.getUUID());

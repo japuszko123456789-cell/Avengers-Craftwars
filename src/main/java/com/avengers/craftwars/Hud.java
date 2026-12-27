@@ -33,11 +33,11 @@ public class Hud implements IGuiOverlay {
         String suit = "[" + name(ClientSetup.SUIT) + "] " + (Power.suited(mc.player) ? "Take off suit" : "Put on suit");
         String mask = "[" + name(ClientSetup.MASK) + "] " + (Power.masked(mc.player) ? "Take off mask" : "Put on mask");
         String more = "[" + name(ClientSetup.EMOTE) + "] Emotes   [" + name(ClientSetup.MENU) + "] Menu";
-        int top = baseY - 46;
-        McGui.panel(g, left0, top, width - 6, top + 31);
+        int top = baseY - 58;
+        McGui.panel(g, left0, top, width - 6, top + 43);
         g.drawString(font, suit, left0 + 6, top + 4, 0x303030, false);
-        if (Power.suited(mc.player)) g.drawString(font, mask, left0 + 90, top + 4, 0x303030, false);
-        g.drawString(font, more, left0 + 6, top + 18, 0x303030, false);
+        if (Power.suited(mc.player)) g.drawString(font, mask, left0 + 6, top + 17, 0x303030, false);
+        g.drawString(font, more, left0 + 6, top + 30, 0x303030, false);
 
         for (Ability a : Ability.values()) {
             int i = a.ordinal();

@@ -40,7 +40,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-        Emotes.stop();
+        Emotes.reset();
         ClientData.clear();
         cocoonLook = null;
         Ropes.clear();
