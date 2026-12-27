@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -27,6 +28,7 @@ public final class Ropes {
         boolean pinEnd;
         Vec3 end;
         int flight;              // ticks a shot takes to reach its target
+        Vec3 wall;               // which way the surface at the far end faces, if it hit one
 
         Rope(Vec3 a, Vec3 b, int points) {
             now = new Vec3[points];
@@ -58,6 +60,7 @@ public final class Ropes {
         r.end = to;
         r.flight = 3;
         r.width = 0.13;
+        r.wall = surface(mc.level, to);
         r.life = 70;
         LOOSE.add(r);
     }
@@ -79,6 +82,23 @@ public final class Ropes {
         for (int i = 0; i < 45; i++) {
             bit(b.a().lerp(b.b(), RANDOM.nextDouble()).add(b.side().scale(rand(Barrier.HALF))), Vec3.ZERO);
         }
+    }
+
+    /** The direction a block surface at this point faces, or null if there is no block. */
+    public static Vec3 surface(Level level, Vec3 at) {
+        for (Direction d : Direction.values()) {
+            Vec3 step = new Vec3(d.getStepX(), d.getStepY(), d.getStepZ()).scale(0.03);
+            if (solid(level, at.subtract(step)) && !solid(level, at.add(step))) {
+                return new Vec3(d.getStepX(), d.getStepY(), d.getStepZ());
+            }
+        }
+        return null;
+    }
+
+    private static boolean solid(Level level, Vec3 at) {
+        BlockPos pos = BlockPos.containing(at);
+        return level.getBlockState(pos).getCollisionShape(level, pos).toAabbs().stream()
+                .anyMatch(box -> box.move(pos).contains(at));
     }
 
     private static Vec3 heldPoint(Player p) {
@@ -105,6 +125,7 @@ public final class Ropes {
                 r.holder = p.getId();
                 r.pinEnd = true;
                 r.end = point;
+                r.wall = surface(level, point);
                 HELD.put(p.getUUID(), r);
             }
             Vec3 hand = Hands.world(p, true, 1f);
@@ -198,31 +219,20 @@ public final class Ropes {
     private static void draw(PoseStack pose, MultiBufferSource buffers, Rope r, float partial) {
         Minecraft mc = Minecraft.getInstance();
         int stage = r.stage();
-        VertexConsumer out = Quads.rope(buffers, stage);
-        Vec3 previous = r.old[0].lerp(r.now[0], partial);
-        if (r.holder != null && mc.level.getEntity(r.holder) instanceof Player p) {
-            previous = Hands.world(p, r.right, partial);
-        }
-        double width = r.width * (1 - stage * 0.1);
         int light = 0x00D000F0;
-        for (int i = 1; i < r.now.length; i++) {
-            Vec3 next = r.old[i].lerp(r.now[i], partial);
-            Vec3 from = previous;
+        double width = r.width * (1 - stage * 0.1);
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3[] points = new Vec3[r.now.length];
+        double[] widths = new double[r.now.length];
+        for (int i = 0; i < points.length; i++) {
+            points[i] = r.old[i].lerp(r.now[i], partial);
+            if (i == 0 && r.holder != null && mc.level.getEntity(r.holder) instanceof Player p) {
+                points[i] = Hands.world(p, r.right, partial);
+            }
             // thinner near your own eyes so it never fills the screen
-            double near = Math.min(1, 0.25 + from.lerp(next, 0.5).distanceTo(mc.gameRenderer.getMainCamera().getPosition()) * 0.3);
-            Quads.beam(pose, out, from, next, width * near, light);
-            if (r.now.length > 2 && i < r.now.length - 1 && i % 3 == 0) Quads.cube(pose, out, next, width * near * 1.5, light);
-            previous = next;
+            widths[i] = width * Math.min(1, 0.25 + points[i].distanceTo(eye) * 0.3);
         }
-        if (r.pinEnd && r.age >= r.flight && r.now.length > 2) splat(pose, out, r.end, width, light);
-    }
-
-    /** Chunky blob where a web sticks. */
-    private static void splat(PoseStack pose, VertexConsumer out, Vec3 at, double width, int light) {
-        Quads.cube(pose, out, at, width * 2.2, light);
-        for (int i = 0; i < 6; i++) {
-            Vec3 arm = new Vec3(i < 2 ? (i * 2 - 1) : 0, i == 2 || i == 3 ? (i - 2) * 2 - 1 : 0, i > 3 ? (i - 4) * 2 - 1 : 0);
-            Quads.beam(pose, out, at, at.add(arm.scale(0.4)), width * 0.7, light);
-        }
+        Quads.tube(pose, Quads.rope(buffers, stage), points, widths, light);
+        if (r.wall != null && r.age >= r.flight) Quads.splat(pose, buffers, r.end, r.wall, 0.8, stage, light);
     }
 }

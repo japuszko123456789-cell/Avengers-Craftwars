@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 /** Blocky 3D web pieces. Textures come in five dissolve stages: 0 fresh, 4 nearly gone. */
 public final class Quads {
     public static final int FULL = 0x00F000F0;
-    private static final RenderType[] ROPE = stages("web"), NET = stages("net");
+    private static final RenderType[] ROPE = stages("web"), NET = stages("net"), SPLAT = stages("splat");
 
     private static RenderType[] stages(String name) {
         RenderType[] out = new RenderType[5];
@@ -29,6 +29,48 @@ public final class Quads {
 
     public static VertexConsumer net(MultiBufferSource buffers, int stage) {
         return buffers.getBuffer(NET[Mth.clamp(stage, 0, 4)]);
+    }
+
+    /** A flat spider web stuck onto a surface that faces along normal. */
+    public static void splat(PoseStack pose, MultiBufferSource buffers, Vec3 at, Vec3 normal, double size,
+                             int stage, int light) {
+        Vec3 ref = Math.abs(normal.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 x = ref.cross(normal).normalize().scale(size / 2);
+        Vec3 y = normal.cross(x).normalize().scale(size / 2);
+        Vec3 c = at.add(normal.scale(0.015));
+        VertexConsumer out = buffers.getBuffer(SPLAT[Mth.clamp(stage, 0, 4)]);
+        quad(pose, out, c.subtract(x).add(y), c.add(x).add(y), c.add(x).subtract(y), c.subtract(x).subtract(y),
+                0, 0, 1, 1, light, 255);
+    }
+
+    /** One seamless square tube through all the points, so there are no bumps at the joints. */
+    public static void tube(PoseStack pose, VertexConsumer out, Vec3[] points, double[] widths, int light) {
+        int n = points.length;
+        Vec3[][] rings = new Vec3[n][];
+        Vec3 side = null;
+        for (int i = 0; i < n; i++) {
+            Vec3 tangent = points[Math.min(n - 1, i + 1)].subtract(points[Math.max(0, i - 1)]).normalize();
+            if (side != null) side = side.subtract(tangent.scale(side.dot(tangent))); // carry it along: no twisting
+            if (side == null || side.lengthSqr() < 1.0E-4) {
+                Vec3 ref = Math.abs(tangent.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+                side = tangent.cross(ref);
+            }
+            side = side.normalize();
+            Vec3 s = side.scale(widths[i] / 2);
+            Vec3 t = tangent.cross(side).normalize().scale(widths[i] / 2);
+            Vec3 p = points[i];
+            rings[i] = new Vec3[]{p.add(s).add(t), p.subtract(s).add(t), p.subtract(s).subtract(t), p.add(s).subtract(t)};
+        }
+        int[] shades = {255, 215, 180, 230};
+        float v = 0;
+        for (int i = 0; i < n - 1; i++) {
+            float next = v + (float) points[i].distanceTo(points[i + 1]);
+            for (int k = 0; k < 4; k++) {
+                int l = (k + 1) % 4;
+                quad(pose, out, rings[i][k], rings[i][l], rings[i + 1][l], rings[i + 1][k], 0, v, 0.25f, next, light, shades[k]);
+            }
+            v = next;
+        }
     }
 
     public static void quad(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 c, Vec3 d,

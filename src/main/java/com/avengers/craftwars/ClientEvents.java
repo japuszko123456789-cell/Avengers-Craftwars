@@ -32,10 +32,12 @@ import org.joml.Vector3f;
 public final class ClientEvents {
     private static Vec3 anchor;      // where your swing web is stuck
     private static double rope;
+    private static double firedLength; // you can never let out more than this
     private static boolean swingWasDown;
     private static Vec3 zipTarget;
     private static int zipTicks;
     private static float[] cocoonLook;
+    private static double highest = -1.0E9;
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -65,6 +67,7 @@ public final class ClientEvents {
         Motion.tick(mc.level.players());
         freeze(player);
         webFlakes(mc);
+        landing(player);
         boolean able = Power.has(player) && !player.isSpectator() && player.isAlive() && !ClientData.cocooned(player);
         if (able) {
             while (ClientSetup.MASK.consumeClick()) Network.send(new Network.Toggle(Power.MASK_OFF));
@@ -81,12 +84,40 @@ public final class ClientEvents {
             ClientData.preview = null;
         }
         // Barriers push your own player here, because you control your own movement
-        if (!player.isSpectator() && !player.getAbilities().flying) {
+        if (!player.isSpectator()) {
             for (Barrier b : ClientData.barriers) {
                 if (b.bounds().intersects(player.getBoundingBox())) b.push(player);
             }
         }
         Ropes.tick();
+    }
+
+    /** Land from 4 blocks or more and you roll out of it. */
+    private static void landing(LocalPlayer player) {
+        boolean safe = !Power.has(player) || anchor != null || zipTarget != null || player.isInWater()
+                || player.getAbilities().flying || player.isFallFlying() || player.isPassenger()
+                || Power.climbing(player) || ClientData.cocooned(player);
+        if (safe) {
+            highest = player.getY();
+        } else if (!player.onGround()) {
+            highest = Math.max(highest, player.getY());
+        } else {
+            if (highest - player.getY() >= 4) {
+                ClientData.ANIMS.put(player.getId(), new ClientData.Act(Abilities.ANIM_ROLL, ClientData.ticks, 12));
+                Network.send(new Network.Roll());
+                Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+                player.setDeltaMovement(look.x * 0.6, 0, look.z * 0.6);
+                player.playSound(net.minecraft.sounds.SoundEvents.WOOL_STEP, 1.2f, 0.7f);
+            }
+            highest = player.getY();
+        }
+    }
+
+    /** 0..1 through a landing roll, or -1. */
+    public static float rollProgress(Player player, float partial) {
+        ClientData.Act act = ClientData.act(player);
+        if (act == null || act.type() != Abilities.ANIM_ROLL) return -1;
+        return Math.min(1, (ClientData.ticks - act.start() + partial) / act.length());
     }
 
     /** A cocooned player cannot even look around. */
@@ -180,7 +211,8 @@ public final class ClientEvents {
                 return;
             }
             anchor = found;
-            rope = Math.max(2.5, Math.min(player.position().distanceTo(anchor) * 0.9, clearance));
+            firedLength = Math.max(2.5, player.position().distanceTo(anchor));
+            rope = Math.max(2.5, Math.min(firedLength * 0.9, clearance));
             zipTarget = null;
             if (player.onGround()) player.setDeltaMovement(player.getDeltaMovement().add(0, 0.6, 0));
             ClientData.SWINGS.put(player.getUUID(), anchor);
@@ -271,6 +303,18 @@ public final class ClientEvents {
         player.fallDistance = 0;
     }
 
+    /** Scroll up pulls you closer, scroll down lets web out. */
+    @SubscribeEvent
+    public static void scroll(InputEvent.MouseScrollingEvent event) {
+        if (anchor == null) return;
+        rope = Math.max(2.5, Math.min(firedLength, rope - event.getScrollDelta() * 1.2));
+        event.setCanceled(true); // do not switch hotbar slots
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null) {
+            player.displayClientMessage(Component.literal(String.format("Web length %.0f / %.0f", rope, firedLength)), true);
+        }
+    }
+
     /** Cocooned players cannot move. */
     @SubscribeEvent
     public static void input(MovementInputUpdateEvent event) {
@@ -316,6 +360,8 @@ public final class ClientEvents {
     public static void lean(RenderPlayerEvent.Pre event) {
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
+        float roll = rollProgress(event.getEntity(), event.getPartialTick());
+        if (roll >= 0) pose.translate(0, -0.45 * Math.sin(Math.PI * roll), 0); // close to the floor
         pose.translate(0, 0.9, 0);
         pose.mulPose(Motion.tilt(event.getEntity(), event.getPartialTick()));
         pose.translate(0, -0.9, 0);
@@ -330,6 +376,15 @@ public final class ClientEvents {
     public static void cameraLean(ViewportEvent.ComputeCameraAngles event) {
         float roll = Motion.roll((float) event.getPartialTick());
         if (roll != 0) event.setRoll(event.getRoll() + roll);
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null && Hands.firstPersonEntity(player)) { // your view dips as you roll
+            float t = rollProgress(player, (float) event.getPartialTick());
+            if (t >= 0) {
+                float dip = (float) Math.sin(Math.PI * t);
+                event.setPitch(event.getPitch() + dip * 40);
+                event.setRoll(event.getRoll() + dip * 10);
+            }
+        }
     }
 
     @SubscribeEvent
@@ -364,7 +419,7 @@ public final class ClientEvents {
         ClientData.Act act = ClientData.act(player);
         boolean swinging = ClientData.SWINGS.containsKey(player.getUUID());
         boolean tether = ClientData.TETHERS.containsKey(player.getUUID());
-        boolean acting = act != null && act.type() != Abilities.ANIM_DODGE;
+        boolean acting = act != null && act.type() != Abilities.ANIM_DODGE && act.type() != Abilities.ANIM_ROLL;
         if (!swinging && !acting && !tether) return;
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;

@@ -38,6 +38,7 @@ public final class Network {
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
     public record Toggle(int flag) {}
+    public record Roll() {}
 
     private static int next;
 
@@ -103,6 +104,9 @@ public final class Network {
         toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },
                 b -> new SwingInput(b.readBoolean(), vec(b)),
                 (p, m) -> { if (Power.has(p)) around(p, new Swing(p.getUUID(), m.on(), m.anchor())); });
+        toServer(Roll.class, (m, b) -> {}, b -> new Roll(), (p, m) -> {
+            if (Power.has(p)) around(p, new Anim(p.getId(), Abilities.ANIM_ROLL, 12));
+        });
         toServer(Toggle.class, (m, b) -> b.writeVarInt(m.flag()), b -> new Toggle(b.readVarInt()), (p, m) -> {
             if (Power.has(p) && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
                 Power.setFlags(p, Power.flags(p) ^ m.flag());

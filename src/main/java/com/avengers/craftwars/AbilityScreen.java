@@ -128,7 +128,7 @@ public class AbilityScreen extends Screen {
             }
         }
         g.drawCenteredString(font, Ability.values()[selected].description, width / 2 + 53, height / 2 + 45, 0xC8D2FF);
-        g.drawCenteredString(font, "Swing: Space reels in, walls turn you sideways", width / 2 + 53, height / 2 + 58, 0x8899CC);
+        g.drawCenteredString(font, "Swing: scroll to change web length", width / 2 + 53, height / 2 + 58, 0x8899CC);
         super.render(g, mouseX, mouseY, partialTick);
     }
 

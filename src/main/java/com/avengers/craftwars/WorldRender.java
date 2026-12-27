@@ -113,9 +113,12 @@ public final class WorldRender {
         }
         for (Vec3 end : new Vec3[]{b.a(), b.b()}) {
             int i = end == b.a() ? 0 : cols;
-            Quads.cube(pose, rope, end, 0.42, light);
             for (int j = 0; j <= rows; j += rows / 2) Quads.beam(pose, rope, end, p[i][j], thick, light);
             for (int j = 0; j < rows; j++) Quads.beam(pose, rope, p[i][j], p[i][j + 1], thick * 0.8, light);
+        }
+        for (Vec3 end : new Vec3[]{b.a(), b.b()}) {
+            Vec3 face = Ropes.surface(mc.level, end);
+            if (face != null) Quads.splat(pose, buffers, end, face, 1.0, stage, light);
         }
     }
 
@@ -136,11 +139,16 @@ public final class WorldRender {
                 last = next;
             }
         }
+        for (int i = 0; i < 4 - stage; i++) { // feet of the glue lines
+            double a = i * Math.PI / 2 + e.getId();
+            Quads.splat(pose, buffers, base.add(Math.cos(a) * (r + 0.5), 0, Math.sin(a) * (r + 0.5)),
+                    new Vec3(0, 1, 0), 0.55, stage, light);
+        }
+        out = Quads.rope(buffers, stage);
         for (int i = 0; i < 4 - stage; i++) { // glued to the ground
             double a = i * Math.PI / 2 + e.getId();
             Vec3 foot = base.add(Math.cos(a) * (r + 0.5), 0.04, Math.sin(a) * (r + 0.5));
             Quads.beam(pose, out, base.add(Math.cos(a) * r, h * 0.35, Math.sin(a) * r), foot, 0.1, light);
-            Quads.cube(pose, out, foot, 0.18, light);
         }
     }
 }

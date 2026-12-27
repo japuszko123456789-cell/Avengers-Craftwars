@@ -82,7 +82,9 @@ public final class Motion {
         Vec3 up = s.oldUp.lerp(s.up, partial).normalize();
         Quaternionf q = new Quaternionf().rotationTo(new Vector3f(0, 1, 0), up.toVector3f());
         float t = (ClientData.ticks - s.flipStart + partial) / 14f;
-        if (t >= 0 && t < 1) { // somersault after letting go
+        float roll = ClientEvents.rollProgress(p, partial);
+        if (roll >= 0) t = roll; // landing roll
+        if (t >= 0 && t < 1) { // somersault
             float ease = t * t * (3 - 2 * t);
             Vec3 f = Vec3.directionFromRotation(0, p.yBodyRot);
             q.premul(new Quaternionf().rotationAxis(ease * Mth.TWO_PI, (float) f.z, 0, (float) -f.x));

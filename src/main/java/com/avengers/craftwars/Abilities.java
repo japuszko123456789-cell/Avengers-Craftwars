@@ -21,7 +21,7 @@ import java.util.*;
 
 /** Server side of the abilities. */
 public final class Abilities {
-    public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4;
+    public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4, ANIM_ROLL = 5;
 
     private static final Map<String, Long> READY_AT = new HashMap<>();
     private record Point(ServerPlayer player, Vec3 at, net.minecraft.core.BlockPos block, long until) {}

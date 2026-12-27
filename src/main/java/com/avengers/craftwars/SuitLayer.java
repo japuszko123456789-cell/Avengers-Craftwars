@@ -57,7 +57,15 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         ClientData.Act act = ClientData.act(player);
         Vec3 anchor = ClientData.SWINGS.get(player.getUUID());
         float body = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
-        if (act != null && act.type() == Abilities.ANIM_DODGE) {
+        if (act != null && act.type() == Abilities.ANIM_ROLL) {
+            // Curl into a ball
+            float k = Mth.sin(Mth.PI * Mth.clamp((ClientData.ticks - act.start() + partialTick) / act.length(), 0, 1));
+            set(model.rightArm, -1.4f * k, 0, -0.35f * k);
+            set(model.leftArm, -1.4f * k, 0, 0.35f * k);
+            set(model.rightLeg, -1.8f * k, 0, 0.1f);
+            set(model.leftLeg, -1.8f * k, 0, -0.1f);
+            model.head.xRot = 0.8f * k;
+        } else if (act != null && act.type() == Abilities.ANIM_DODGE) {
             // Twist sideways with knees up
             float k = Mth.sin(Mth.PI * Mth.clamp((ClientData.ticks - act.start() + partialTick) / act.length(), 0, 1));
             set(model.rightArm, -0.4f * k, 0, 1.9f * k);
