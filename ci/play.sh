@@ -33,5 +33,13 @@ r "tp Dev 0.5 -60 0.5 facing 4.5 -59 6.5"; sleep 2; tap v; sleep 1
 r "tp Dev 0.5 -60 0.5 0 5"; sleep 4; shot 10_barrier
 tap h; sleep 3; shot 11_menu; tap Escape; sleep 1
 tap n; sleep 3; shot 12_mask_off
+r "kill @e[type=!player]" "tp Dev 20.5 -60 0.5 0 15" "summon minecraft:villager 20.5 -60 3.5 {NoAI:1b,Rotation:[180f,0f]}"
+r "kill @e[type=item]"; sleep 62; r "tp Dev 20.5 -60 0.5 facing entity @e[type=villager,limit=1] eyes"; sleep 2; tap z; sleep 5; shot 13_villager
+r "kill @e[type=!player]" "tp Dev 20.5 -60 0.5 0 15" "summon minecraft:zombie 20.5 -60 3.5 {NoAI:1b,Rotation:[180f,0f]}"
+r "kill @e[type=item]"; sleep 62; r "tp Dev 20.5 -60 0.5 facing entity @e[type=zombie,limit=1] eyes"; sleep 2; tap z; sleep 5; shot 14_zombie
+r "kill @e[type=!player]" "tp Dev 20.5 -60 0.5 0 15" "summon minecraft:pig 20.5 -60 3.5 {NoAI:1b,Rotation:[180f,0f]}"
+r "kill @e[type=item]"; sleep 62; r "tp Dev 20.5 -60 0.5 facing entity @e[type=pig,limit=1] eyes"; sleep 2; tap z; sleep 5; shot 15_pig
+r "kill @e[type=!player]" "tp Dev 20.5 -60 0.5 0 15" "summon minecraft:spider 20.5 -60 3.5 {NoAI:1b,Rotation:[180f,0f]}"
+r "kill @e[type=item]"; sleep 62; r "tp Dev 20.5 -60 0.5 facing entity @e[type=spider,limit=1] eyes"; sleep 2; tap z; sleep 5; shot 16_spider
 r "stop"; sleep 10
 pkill -f GradleStart; pkill java; true
