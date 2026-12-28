@@ -41,8 +41,6 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         PlayerModel<AbstractClientPlayer> base = getParentModel();
         PlayerModel<AbstractClientPlayer> model = modelFor(player);
         model.young = false;
-        // the models are shared: undo offsets from the last player drawn
-        model.head.x = model.body.x = 0;
         model.head.copyFrom(base.head);
         model.body.copyFrom(base.body);
         model.rightArm.copyFrom(base.rightArm);
