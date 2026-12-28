@@ -105,6 +105,17 @@ public final class WorldRender {
         }
         int left = ClientData.barrierTicksLeft(b.id());
         int stage = left > 240 ? 0 : Math.min(4, 1 + (240 - left) / 60);
+        int[] punched = ClientData.PUNCHED.get(b.id());
+        if (punched != null) {
+            stage = Math.max(stage, Math.min(4, punched[0]));
+            float since = ClientData.ticks - punched[1] + partial;
+            if (since < 10) {
+                double wobble = Math.sin(since * 2.2) * (1 - since / 10) * 0.22;
+                for (int i = 1; i < cols; i++) {
+                    for (int j = 0; j <= rows; j++) p[i][j] = p[i][j].add(n.scale(wobble * Math.sin(Math.PI * i / cols)));
+                }
+            }
+        }
         int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(b.a().lerp(b.b(), 0.5)));
         double tiles = Math.max(1, Math.round(along.length() / 1.5));
 

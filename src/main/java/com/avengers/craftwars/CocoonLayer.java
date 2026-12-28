@@ -5,7 +5,6 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.VillagerModel;
-import net.minecraft.client.model.WitchModel;
 import net.minecraft.client.model.geom.ModelPart;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +56,7 @@ public class CocoonLayer<T extends LivingEntity, M extends EntityModel<T>> exten
         List<ModelPart> hidden = new ArrayList<>();
         if (model instanceof HumanoidModel<?> human) hide(hidden, human.hat);
         if (model instanceof PlayerModel<?> p) hide(hidden, p.jacket, p.leftSleeve, p.rightSleeve, p.leftPants, p.rightPants);
-        if (model instanceof VillagerModel<?> villager && !(model instanceof WitchModel<?>)) {
+        if (model instanceof VillagerModel<?> villager) { // witches too
             hide(hidden, villager.root().getChild("head").getChild("hat"));
         }
 

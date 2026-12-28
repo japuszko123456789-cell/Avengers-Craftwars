@@ -236,6 +236,7 @@ public final class ClientEvents {
             zipTarget = null;
             if (player.onGround()) player.setDeltaMovement(player.getDeltaMovement().add(0, 0.6, 0));
             ClientData.SWINGS.put(player.getUUID(), anchor);
+            player.stopUsingItem();
             ClientData.attachedAt = ClientData.ticks;
             Network.send(new Network.SwingInput(true, anchor));
             float pitch = 0.9f + player.getRandom().nextFloat() * 0.25f;
@@ -344,6 +345,59 @@ public final class ClientEvents {
 
     public static String ropeText() {
         return String.format("%.0f / %.0f", rope, firedLength);
+    }
+
+    /** No clicking with items while swinging; a left click on a web wall punches it. */
+    @SubscribeEvent
+    public static void click(InputEvent.InteractionKeyMappingTriggered event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || player.isSpectator()) return;
+        if (anchor != null) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
+            return;
+        }
+        if (!event.isAttack()) return;
+        Vec3 eye = player.getEyePosition(), look = player.getLookAngle();
+        double nearest = mc.hitResult == null || mc.hitResult.getType() == HitResult.Type.MISS
+                ? 4.5 : Math.min(4.5, mc.hitResult.getLocation().distanceTo(eye));
+        Barrier target = null;
+        for (Barrier b : ClientData.barriers) {
+            double distance = b.hit(eye, look, nearest);
+            if (distance >= 0) {
+                nearest = distance;
+                target = b;
+            }
+        }
+        if (target == null) return;
+        Network.send(new Network.Punch(target.id()));
+        event.setSwingHand(true);
+        event.setCanceled(true); // do not hit the block or mob behind
+    }
+
+    private static final java.util.Map<java.util.UUID, net.minecraft.world.item.ItemStack[]> HIDDEN = new java.util.HashMap<>();
+
+    /** Third person: empty the hands for this one frame while swinging. */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void hideItems(RenderPlayerEvent.Pre event) {
+        Player p = event.getEntity();
+        if (!ClientData.SWINGS.containsKey(p.getUUID())) return;
+        var inventory = p.getInventory();
+        HIDDEN.put(p.getUUID(), new net.minecraft.world.item.ItemStack[]{
+                inventory.items.get(inventory.selected), inventory.offhand.get(0)});
+        inventory.items.set(inventory.selected, net.minecraft.world.item.ItemStack.EMPTY);
+        inventory.offhand.set(0, net.minecraft.world.item.ItemStack.EMPTY);
+    }
+
+    @SubscribeEvent
+    public static void showItems(RenderPlayerEvent.Post event) {
+        Player p = event.getEntity();
+        var held = HIDDEN.remove(p.getUUID());
+        if (held == null) return;
+        var inventory = p.getInventory();
+        inventory.items.set(inventory.selected, held[0]);
+        inventory.offhand.set(0, held[1]);
     }
 
     /** Cocooned players cannot move. */

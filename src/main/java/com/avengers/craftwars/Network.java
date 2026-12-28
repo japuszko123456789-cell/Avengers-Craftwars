@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "6", "6"::equals, "6"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "7", "7"::equals, "7"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -41,6 +41,8 @@ public final class Network {
     public record SwingInput(boolean on, Vec3 anchor) {}
     public record Toggle(int flag) {}
     public record Roll() {}
+    public record Punch(int barrier) {}
+    public record BarrierHit(int barrier, int hits) {}
 
     private static int next;
 
@@ -105,6 +107,11 @@ public final class Network {
 
         toClient(Wrap.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeVarInt(m.hits()); },
                 b -> new Wrap(b.readVarInt(), b.readVarInt()), m -> ClientData.wrap(m));
+        toClient(BarrierHit.class, (m, b) -> { b.writeVarInt(m.barrier()); b.writeVarInt(m.hits()); },
+                b -> new BarrierHit(b.readVarInt(), b.readVarInt()), m -> ClientData.barrierHit(m));
+        toServer(Punch.class, (m, b) -> b.writeVarInt(m.barrier()), b -> new Punch(b.readVarInt()),
+                (p, m) -> Webs.punch(p, m.barrier()));
+
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));
         toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },
@@ -112,6 +119,7 @@ public final class Network {
                 (p, m) -> {
                     if (!Power.isSpider(p)) return;
                     around(p, new Swing(p.getUUID(), m.on(), m.anchor()));
+                    ServerEvents.swinging(p, m.on());
                     // the swinger hears their own sound instantly, this is for everyone else
                     p.level().playSound(p, p.blockPosition(), m.on() ? Sounds.THWIP.get() : Sounds.RELEASE.get(),
                             SoundSource.PLAYERS, 0.8f, 0.9f + p.getRandom().nextFloat() * 0.3f);

@@ -21,7 +21,29 @@ public final class Webs {
     private static final List<Placed> BARRIERS = new ArrayList<>();
     private static int nextId;
 
+    private static final Map<Integer, Integer> PUNCHED = new HashMap<>();
+
+    public static void punch(ServerPlayer player, int id) {
+        Placed hit = BARRIERS.stream().filter(p -> p.web().id() == id && p.level() == player.serverLevel())
+                .findFirst().orElse(null);
+        if (hit == null || player.isSpectator() || !player.isAlive()
+                || hit.web().hit(player.getEyePosition(), player.getLookAngle(), 6) < 0) return;
+        int hits = PUNCHED.merge(id, 1, Integer::sum);
+        var at = player.getEyePosition().add(player.getLookAngle().scale(2));
+        boolean broken = hits >= Barrier.PUNCHES;
+        player.serverLevel().playSound(null, at.x, at.y, at.z, broken ? Sounds.TEAR.get() : Sounds.PUNCH.get(),
+                net.minecraft.sounds.SoundSource.PLAYERS, 1f, 0.85f + hits * 0.07f);
+        Network.BarrierHit message = new Network.BarrierHit(id, hits);
+        for (ServerPlayer p : hit.level().players()) Network.to(p, message);
+        if (broken) {
+            BARRIERS.remove(hit);
+            PUNCHED.remove(id);
+            send(hit.level());
+        }
+    }
+
     public static void reset() {
+        PUNCHED.clear();
         BARRIERS.clear();
     }
 

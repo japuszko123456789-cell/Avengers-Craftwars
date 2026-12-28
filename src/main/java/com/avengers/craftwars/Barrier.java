@@ -9,6 +9,21 @@ import net.minecraft.world.phys.Vec3;
 public record Barrier(int id, Vec3 a, Vec3 b, Vec3 side) {
     public static final double HALF = 1.5, MAX_STRETCH = 0.55;
 
+    public static final int PUNCHES = 5;
+
+    /** Distance along a look ray to where it crosses this web, or -1. */
+    public double hit(Vec3 eye, Vec3 look, double reach) {
+        Vec3 n = normal();
+        double facing = look.dot(n);
+        if (Math.abs(facing) < 1.0E-4) return -1;
+        double t = a.subtract(eye).dot(n) / facing;
+        if (t < 0 || t > reach) return -1;
+        Vec3 rel = eye.add(look.scale(t)).subtract(a);
+        Vec3 along = b.subtract(a);
+        double s = rel.dot(along) / along.lengthSqr();
+        return s >= 0 && s <= 1 && Math.abs(rel.dot(side)) <= HALF ? t : -1;
+    }
+
     public Vec3 normal() {
         return b.subtract(a).cross(side).normalize();
     }

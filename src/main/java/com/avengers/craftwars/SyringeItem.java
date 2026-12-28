@@ -34,7 +34,7 @@ public class SyringeItem extends Item {
                 level.playSound(null, server.blockPosition(), Sounds.SYRINGE.get(), SoundSource.PLAYERS,
                         1f, empty ? 0.7f : 1f);
                 server.displayClientMessage(Component.literal(empty
-                        ? "Spider powers removed." : "Spider powers ON!"), true);
+                        ? "Spider powers removed." : "Spider powers ON! Press H for the menu and settings."), true);
                 player.getCooldowns().addCooldown(this, 20);
             }
         }

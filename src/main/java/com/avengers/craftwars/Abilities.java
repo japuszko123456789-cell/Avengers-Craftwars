@@ -79,7 +79,6 @@ public final class Abilities {
         Network.around(player, new Network.Shot(player.getId(), point, true));
         Network.around(player, new Network.Anim(player.getId(), ANIM_BARRIER, 8));
         sound(player, Sounds.THWIP.get(), 1.1f);
-        sound(player, Sounds.BOING.get(), 1.2f);
         Point pending = FIRST_POINT.remove(player.getUUID());
         Vec3 first = pending == null ? null : pending.at();
         if (first == null || first.distanceTo(point) < 1) {
@@ -161,7 +160,7 @@ public final class Abilities {
                         box.minZ + p.getRandom().nextDouble() * box.getZsize());
                 if (v.cocoon) {
                     Network.around(hit, new Network.Wrap(hit.getId(), ++v.hits));
-                    sound(p, Sounds.STICK.get(), 0.8f + v.hits * 0.08f); // rises as it fills
+                    sound(p, Sounds.STICK.get(), 0.9f + v.hits * 0.04f); // rises as it fills
                 } else {
                     hit.invulnerableTime = 0;
                     hit.hurt(p.damageSources().playerAttack(p), 2f);

@@ -70,4 +70,12 @@ public final class ClientSetup {
             renderer.addLayer(new CocoonLayer<>(renderer));
         }
     }
+
+    /** The Config button in Minecraft's mod list. */
+    static void registerConfigButton() {
+        net.minecraftforge.fml.ModLoadingContext.get().registerExtensionPoint(
+                net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory.class,
+                () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
+                        (mc, parent) -> new SettingsScreen(parent)));
+    }
 }
