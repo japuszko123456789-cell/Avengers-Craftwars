@@ -22,13 +22,9 @@ r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"
 # cocoon a zombie, then lead it
 r "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 8" "summon minecraft:husk 0.5 -60 3.5 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b}"
 sleep 3; shot 01_before; tap z; sleep 6; shot 02_cocooned
-tap v; sleep 2; shot 03_leashed; r "data get entity @e[type=husk,limit=1]"
-r "tp Dev 0.5 -60 -6.5 0 15"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 04_dragged
-tap F5; sleep 1; shot 05_dragged_third; tap F5; sleep 0.5; shot 06_dragged_front; tap F5
-r "tp Dev 8.5 -60 -6.5 0 15"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"
-r "tp Dev 8.5 -60 -6.5 facing 4 -59.5 -4"; sleep 2; shot 07_moved_again
-# right click releases it
-r "tp @e[type=husk,limit=1] 8.5 -60 -3.5"; r "tp Dev 8.5 -60 -6.5 0 8"; sleep 3; click 3; sleep 2; shot 08_released
-r "tp Dev 8.5 -60 -12.5 0 8"; sleep 3; r "data get entity @e[type=husk,limit=1] Pos"; shot 09_stays
+click 3; sleep 2; shot 03_leashed_by_click; r "data get entity @e[type=husk,limit=1] NoAI"
+r "tp Dev 0.5 -60 -6.5 0 8"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 04_dragged
+xdotool mousedown 3; sleep 1; xdotool mouseup 3; sleep 2; shot 05_released_by_hold
+r "tp Dev 0.5 -60 -14.5 0 8"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 06_stays
 r "stop"; sleep 10
 pkill java; true
