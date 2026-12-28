@@ -21,6 +21,8 @@ public final class ClientData {
     public record Wrapping(int hits, int until) {}
     public static Vec3 preview;
     public static int myBarriers;
+    /** barrier id -> {times punched, when last punched} */
+    public static final Map<Integer, int[]> PUNCHED = new HashMap<>();
     public static int attachedAt;
     public static final int[] COOLDOWN = new int[Ability.values().length];
     public static int ticks, senseTicks;
@@ -40,6 +42,7 @@ public final class ClientData {
         WEBBED.clear();
         barriers = new ArrayList<>();
         myBarriers = 0;
+        PUNCHED.clear();
         Arrays.fill(COOLDOWN, 0);
         senseTicks = 0;
     }
@@ -113,6 +116,14 @@ public final class ClientData {
     public static Wrapping wrapping(Entity e) {
         Wrapping w = WRAPPING.get(e.getId());
         return w != null && ticks < w.until() ? w : null;
+    }
+
+    static void barrierHit(Network.BarrierHit m) {
+        PUNCHED.put(m.barrier(), new int[]{m.hits(), ticks});
+        for (Barrier b : barriers) { // bits fly off
+            if (b.id() != m.barrier()) continue;
+            for (int i = 0; i < 6; i++) Ropes.bit(b.a().lerp(b.b(), Math.random()), Vec3.ZERO);
+        }
     }
 
     static void tether(Network.Tether m) {

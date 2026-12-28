@@ -22,6 +22,43 @@ import java.util.UUID;
 public class ServerEvents {
     private record Dodged(Entity threat, long until, long nextAllowed) {}
 
+    private static final java.util.Set<UUID> SWINGING = new java.util.HashSet<>();
+
+    static void swinging(ServerPlayer player, boolean on) {
+        if (on) {
+            SWINGING.add(player.getUUID());
+            player.stopUsingItem();
+        } else {
+            SWINGING.remove(player.getUUID());
+        }
+    }
+
+    /** Your hands are on the web: no items while swinging (either side of the game). */
+    private static boolean busy(Player player) {
+        return player.level().isClientSide() ? ClientData.SWINGS.containsKey(player.getUUID())
+                : SWINGING.contains(player.getUUID());
+    }
+
+    @SubscribeEvent
+    public void onUseItem(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickItem event) {
+        if (busy(event.getEntity())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onUseBlock(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+        if (busy(event.getEntity())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onSwingAttack(net.minecraftforge.event.entity.player.AttackEntityEvent event) {
+        if (busy(event.getEntity())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        SWINGING.remove(event.getEntity().getUUID());
+    }
+
     private final Map<UUID, Dodged> dodges = new HashMap<>();
 
     @SubscribeEvent
@@ -97,6 +134,7 @@ public class ServerEvents {
         Abilities.reset();
         Webs.reset();
         dodges.clear();
+        SWINGING.clear();
     }
 
     private static void refresh(Player entity) {
@@ -110,10 +148,16 @@ public class ServerEvents {
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) { refresh(event.getEntity()); }
 
     @SubscribeEvent
-    public void onRespawn(PlayerEvent.PlayerRespawnEvent event) { refresh(event.getEntity()); }
+    public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        SWINGING.remove(event.getEntity().getUUID());
+        refresh(event.getEntity());
+    }
 
     @SubscribeEvent
-    public void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) { refresh(event.getEntity()); }
+    public void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        SWINGING.remove(event.getEntity().getUUID());
+        refresh(event.getEntity());
+    }
 
     @SubscribeEvent
     public void onStartTracking(PlayerEvent.StartTracking event) {

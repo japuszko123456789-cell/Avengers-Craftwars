@@ -13,8 +13,8 @@ public final class Sounds {
     public static final RegistryObject<SoundEvent> THWIP = add("thwip"), STICK = add("stick"),
             RELEASE = add("release"), WIND = add("wind"), ROLL = add("roll"), SUIT_ON = add("suit_on"),
             SUIT_OFF = add("suit_off"), MASK_ON = add("mask_on"), MASK_OFF = add("mask_off"),
-            COCOON = add("cocoon"), BOING = add("boing"), SENSE = add("sense"), READY = add("ready"),
-            SYRINGE = add("syringe");
+            COCOON = add("cocoon"), BOING = add("boing"), SENSE = add("sense"), SYRINGE = add("syringe"),
+            PUNCH = add("punch"), TEAR = add("tear");
 
     private static RegistryObject<SoundEvent> add(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(CraftwarsMod.ID, name)));

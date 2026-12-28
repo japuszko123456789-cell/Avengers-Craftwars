@@ -4,7 +4,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
@@ -56,7 +55,6 @@ public class Hud implements IGuiOverlay {
             } else if (left <= 0 && cooling[i]) {
                 cooling[i] = false;
                 readyAt[i] = ClientData.ticks;
-                if (a.cooldown > 20) mc.getSoundManager().play(SimpleSoundInstance.forUI(Sounds.READY.get(), 1f));
             }
             float ready = Math.max(0, 1 - (time - readyAt[i]) / 8f);
             float press = Math.max(0, 1 - (time - usedAt[i]) / 5f);

@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 
 public class AbilityScreen extends Screen {
-    private Button mask, suit, tilt, spin;
+    private Button mask, suit;
     private final long opened = System.currentTimeMillis();
     private final float[] hover = new float[Ability.values().length];
     private int selected;
@@ -23,19 +23,12 @@ public class AbilityScreen extends Screen {
     protected void init() {
         int y = height / 2 + 82, x = width / 2 - 170;
         mask = addRenderableWidget(Button.builder(Component.empty(),
-                b -> Network.send(new Network.Toggle(Power.MASK_OFF))).bounds(x, y, 56, 20).build());
+                b -> Network.send(new Network.Toggle(Power.MASK_OFF))).bounds(x, y, 80, 20).build());
         suit = addRenderableWidget(Button.builder(Component.empty(),
-                b -> Network.send(new Network.Toggle(Power.SUIT_OFF))).bounds(x + 59, y, 56, 20).build());
-        tilt = addRenderableWidget(Button.builder(Component.empty(), b -> flip(Settings.CAMERA_TILT))
-                .bounds(x + 118, y, 86, 20).build());
-        spin = addRenderableWidget(Button.builder(Component.empty(), b -> flip(Settings.CAMERA_ROLL))
-                .bounds(x + 207, y, 86, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x + 296, y, 44, 20).build());
-    }
-
-    private static void flip(net.minecraftforge.common.ForgeConfigSpec.BooleanValue value) {
-        value.set(!value.get());
-        value.save();
+                b -> Network.send(new Network.Toggle(Power.SUIT_OFF))).bounds(x + 84, y, 80, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Settings"),
+                b -> minecraft.setScreen(new SettingsScreen(this))).bounds(x + 168, y, 104, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(x + 276, y, 64, 20).build());
     }
 
     private static float ease(float t) {
@@ -77,8 +70,6 @@ public class AbilityScreen extends Screen {
         mask.active = powered && !suitOff;
         mask.setMessage(Component.literal((flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
         suit.setMessage(Component.literal(suitOff ? "Suit on" : "Suit off"));
-        tilt.setMessage(Component.literal("Cam tilt: " + (Settings.CAMERA_TILT.get() ? "ON" : "OFF")));
-        spin.setMessage(Component.literal("Cam roll: " + (Settings.CAMERA_ROLL.get() ? "ON" : "OFF")));
 
         int left = width / 2 - 176, top = height / 2 - 110, bottom = height / 2 + 106;
         float open = ease(time / 0.3f);
