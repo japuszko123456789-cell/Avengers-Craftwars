@@ -28,7 +28,8 @@ public final class WorldRender {
         Ropes.render(pose, buffers, partial);
         for (Barrier b : ClientData.barriers) barrier(mc, pose, buffers, b, partial);
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity living && ClientData.cocooned(e) && !Hands.firstPersonEntity(e)) {
+            if (e instanceof LivingEntity living && ClientData.cocooned(e) && !ClientData.CARRIED.contains(e.getId())
+                    && !Hands.firstPersonEntity(e)) {
                 wraps(mc, pose, buffers, living, partial);
             }
         }

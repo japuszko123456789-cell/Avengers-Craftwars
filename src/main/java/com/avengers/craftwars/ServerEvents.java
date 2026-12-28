@@ -40,6 +40,19 @@ public class ServerEvents {
     }
 
     @SubscribeEvent
+    public void onTouch(net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getTarget() instanceof Mob mob) || !Power.isSpider(event.getEntity())) return;
+        boolean client = event.getLevel().isClientSide();
+        if (client ? !ClientData.cocooned(mob) : !Webs.cocooned(mob)) return;
+        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
+                && event.getEntity() instanceof ServerPlayer player) {
+            Webs.toggleLead(player, mob);
+        }
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        event.setCanceled(true); // no trading with a cocoon
+    }
+
+    @SubscribeEvent
     public void onUseItem(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickItem event) {
         if (busy(event.getEntity())) event.setCanceled(true);
     }
@@ -167,6 +180,7 @@ public class ServerEvents {
         }
         if (event.getTarget() instanceof LivingEntity living && Webs.cocooned(living)) {
             Network.to(viewer, new Network.Webbed(living.getId(), Webs.cocoonTicks(living), true));
+            Webs.sendLead(viewer, living);
         }
     }
 

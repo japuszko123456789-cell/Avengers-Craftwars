@@ -37,19 +37,29 @@ public final class Power {
     }
 
     private static boolean tallWall(Player player) {
+        return wall(player) != null;
+    }
+
+    /** The side the climbable wall is on, or null. It must show at least 3 blocks above each other. */
+    public static Direction wall(Player player) {
         for (Direction d : Direction.Plane.HORIZONTAL) {
             double reach = player.getBbWidth() / 2 + 0.12;
             for (double height : new double[]{0.2, 1.0, 1.7}) {
                 BlockPos at = BlockPos.containing(player.getX() + d.getStepX() * reach, player.getY() + height,
                         player.getZ() + d.getStepZ() * reach);
-                if (!solid(player, at)) continue;
+                if (!face(player, at, d)) continue;
                 int tall = 1;
-                for (int i = 1; i < 3 && solid(player, at.above(i)); i++) tall++;
-                for (int i = 1; i < 3 && solid(player, at.below(i)); i++) tall++;
-                if (tall >= 3) return true;
+                for (int i = 1; i < 3 && face(player, at.above(i), d); i++) tall++;
+                for (int i = 1; i < 3 && face(player, at.below(i), d); i++) tall++;
+                if (tall >= 3) return d;
             }
         }
-        return false;
+        return null;
+    }
+
+    /** A block counts as wall only if its side facing the player is open. */
+    private static boolean face(Player player, BlockPos pos, Direction towardsWall) {
+        return solid(player, pos) && !solid(player, pos.relative(towardsWall.getOpposite()));
     }
 
     private static boolean solid(Player player, BlockPos pos) {

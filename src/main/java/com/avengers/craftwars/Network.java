@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "7", "7"::equals, "7"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "8", "8"::equals, "8"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -42,6 +42,8 @@ public final class Network {
     public record Toggle(int flag) {}
     public record Roll() {}
     public record Punch(int barrier) {}
+    public record Leash(int entity) {}
+    public record Leashed(int entity, UUID holder, boolean on) {}
     public record BarrierHit(int barrier, int hits) {}
 
     private static int next;
@@ -111,6 +113,12 @@ public final class Network {
                 b -> new BarrierHit(b.readVarInt(), b.readVarInt()), m -> ClientData.barrierHit(m));
         toServer(Punch.class, (m, b) -> b.writeVarInt(m.barrier()), b -> new Punch(b.readVarInt()),
                 (p, m) -> Webs.punch(p, m.barrier()));
+
+        toClient(Leashed.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeUUID(m.holder()); b.writeBoolean(m.on()); },
+                b -> new Leashed(b.readVarInt(), b.readUUID(), b.readBoolean()), m -> ClientData.leashed(m));
+        toServer(Leash.class, (m, b) -> b.writeVarInt(m.entity()), b -> new Leash(b.readVarInt()), (p, m) -> {
+            if (p.level().getEntity(m.entity()) instanceof net.minecraft.world.entity.Mob mob) Webs.toggleLead(p, mob);
+        });
 
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));

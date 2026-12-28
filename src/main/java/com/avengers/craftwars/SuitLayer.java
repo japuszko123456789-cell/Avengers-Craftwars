@@ -138,17 +138,37 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         } else if (ClientData.TETHERS.containsKey(player.getUUID())) {
             set(model.rightArm, -Mth.HALF_PI + model.head.xRot, model.head.yRot, 0);
         } else if (Power.climbing(player)) {
-            double y = Mth.lerp(partialTick, player.yo, player.getY());
-            double x = Mth.lerp(partialTick, player.xo, player.getX());
-            double z = Mth.lerp(partialTick, player.zo, player.getZ());
-            float step = Mth.sin((float) (y + x + z) * 4f);
-            set(model.rightArm, -2.5f + step * 0.55f, 0f, 0.35f);
-            set(model.leftArm, -2.5f - step * 0.55f, 0f, -0.35f);
-            set(model.rightLeg, -0.5f - step * 0.55f, 0.3f, 0.35f);
-            set(model.leftLeg, -0.5f + step * 0.55f, -0.3f, -0.35f);
-            model.head.xRot = -0.5f;
-            model.head.yRot = 0f;
+            climbPose(model, player, partialTick, age);
         }
+    }
+
+    /** Spider crawl: opposite hand and knee reach together, the body sways and the head looks ahead. */
+    private static void climbPose(PlayerModel<AbstractClientPlayer> model, AbstractClientPlayer player,
+                                  float partialTick, float age) {
+        float cycle = ClientEvents.climbCycle(player, partialTick);
+        double moving = player.getY() - player.yo;
+        boolean still = player.position().distanceToSqr(player.xo, player.yo, player.zo) < 0.0004;
+        float a = Mth.sin(cycle), b = -a;                          // the two diagonals
+        float reachA = Math.max(0, a), reachB = Math.max(0, b);
+        float breathe = Mth.sin(age * 0.08f) * 0.04f;
+
+        set(model.rightArm, -2.55f - a * 0.45f + breathe, 0, 0.45f - reachA * 0.25f);
+        set(model.leftArm, -2.55f - b * 0.45f - breathe, 0, -0.45f + reachB * 0.25f);
+        model.rightArm.y -= a * 2.2f;
+        model.leftArm.y -= b * 2.2f;
+        set(model.rightLeg, -0.75f - b * 0.55f, 0.55f, 0.5f + reachB * 0.3f);
+        set(model.leftLeg, -0.75f - a * 0.55f, -0.55f, -0.5f - reachA * 0.3f);
+        model.rightLeg.y -= b * 1.8f;
+        model.leftLeg.y -= a * 1.8f;
+        model.rightLeg.z -= 1f;
+        model.leftLeg.z -= 1f;
+        model.body.zRot = a * 0.09f;
+        model.body.yRot = a * 0.12f;
+
+        float look = moving > 0.05 ? -1.05f : moving < -0.05 ? 0.75f : -0.45f;
+        model.head.xRot = look + breathe;
+        model.head.yRot = still ? Mth.sin(age * 0.045f) * 0.7f : 0; // glance around when resting
+        model.head.zRot = -a * 0.06f;
     }
 
     private static void set(ModelPart part, float x, float y, float z) {

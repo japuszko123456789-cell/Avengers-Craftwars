@@ -42,7 +42,85 @@ public final class Webs {
         }
     }
 
+    private static final String CARRIED = "cw_carried";
+    private static final double LEAD = 3.0, SNAP = 24;
+
+    private static final class Lead {
+        final ServerPlayer player;
+        final Mob mob;
+        Vec3 velocity = Vec3.ZERO;
+
+        Lead(ServerPlayer player, Mob mob) {
+            this.player = player;
+            this.mob = mob;
+        }
+    }
+
+    private static final Map<UUID, Lead> LEADS = new HashMap<>();
+
+    /** Puts a web lead on a cocooned creature, or lets it go. */
+    public static void toggleLead(ServerPlayer player, Mob mob) {
+        if (!Power.isSpider(player) || player.isSpectator() || !player.isAlive() || !cocooned(mob)
+                || mob.level() != player.level() || player.distanceTo(mob) > 14 || !player.hasLineOfSight(mob)) return;
+        Lead old = LEADS.get(mob.getUUID());
+        if (old != null) {
+            letGo(old);
+            LEADS.remove(mob.getUUID());
+            if (old.player == player) return; // otherwise someone takes it over
+        }
+        mob.getPersistentData().putBoolean(CARRIED, true);
+        mob.setNoAi(true); // we move it ourselves
+        LEADS.put(mob.getUUID(), new Lead(player, mob));
+        Network.around(mob, new Network.Leashed(mob.getId(), player.getUUID(), true));
+        mob.level().playSound(null, mob.blockPosition(), Sounds.BOING.get(), net.minecraft.sounds.SoundSource.PLAYERS, 1f, 1f);
+    }
+
+    private static void letGo(Lead lead) {
+        if (!lead.mob.isRemoved()) {
+            lead.mob.setNoAi(false); // fall; it freezes again once it lands
+            lead.mob.setDeltaMovement(lead.velocity);
+            Network.around(lead.mob, new Network.Leashed(lead.mob.getId(), lead.player.getUUID(), false));
+        }
+    }
+
+    private static void tickLeads() {
+        LEADS.values().removeIf(lead -> {
+            ServerPlayer p = lead.player;
+            Mob mob = lead.mob;
+            if (p.hasDisconnected() || !p.isAlive() || !Power.isSpider(p) || mob.isRemoved() || !mob.isAlive()
+                    || !cocooned(mob) || mob.level() != p.level() || mob.distanceTo(p) > SNAP) {
+                letGo(lead);
+                return true;
+            }
+            Vec3 to = p.position().add(0, 0.6, 0).subtract(mob.position().add(0, mob.getBbHeight() * 0.5, 0));
+            double distance = to.length();
+            Vec3 v = lead.velocity.scale(mob.onGround() ? 0.6 : 0.95).add(0, -0.08, 0);
+            if (distance > LEAD) {
+                Vec3 pull = to.normalize();
+                double away = v.dot(pull);
+                if (away < 0) v = v.subtract(pull.scale(away));       // the web stops it
+                v = v.add(pull.scale(Math.min((distance - LEAD) * 0.12, 0.5)));
+                if (mob.horizontalCollision) v = new Vec3(v.x, Math.max(v.y, 0.3), v.z); // hop up ledges
+            }
+            if (v.length() > 1.5) v = v.normalize().scale(1.5);
+            mob.setNoAi(true);
+            mob.move(net.minecraft.world.entity.MoverType.SELF, v);
+            mob.fallDistance = 0;
+            if (mob.verticalCollision && v.y < 0) v = new Vec3(v.x, 0, v.z);
+            lead.velocity = v;
+            return false;
+        });
+    }
+
+    /** For players who come into view later. */
+    public static void sendLead(ServerPlayer viewer, LivingEntity e) {
+        if (!e.getPersistentData().getBoolean(CARRIED)) return;
+        Lead lead = LEADS.get(e.getUUID());
+        Network.to(viewer, new Network.Leashed(e.getId(), lead == null ? e.getUUID() : lead.player.getUUID(), lead != null));
+    }
+
     public static void reset() {
+        LEADS.clear();
         PUNCHED.clear();
         BARRIERS.clear();
     }
@@ -75,6 +153,7 @@ public final class Webs {
     }
 
     public static void tick(MinecraftServer server) {
+        tickLeads();
         Set<ServerLevel> changed = new HashSet<>();
         BARRIERS.removeIf(p -> {
             boolean old = server.getTickCount() >= p.dies();
@@ -106,6 +185,7 @@ public final class Webs {
             CompoundTag data = e.getPersistentData();
             if (e instanceof Mob mob && !data.contains(UNTIL)) data.putBoolean(NO_AI, mob.isNoAi());
             data.putLong(UNTIL, e.level().getGameTime() + ticks);
+            data.remove(CARRIED);
         }
         Network.around(e, new Network.Webbed(e.getId(), ticks, cocoon));
     }
@@ -127,6 +207,7 @@ public final class Webs {
         } else {
             if (e instanceof Mob mob) mob.setNoAi(data.getBoolean(NO_AI));
             data.remove(UNTIL);
+            data.remove(CARRIED);
             data.remove(NO_AI);
         }
     }

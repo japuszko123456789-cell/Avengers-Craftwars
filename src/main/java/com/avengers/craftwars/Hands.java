@@ -27,6 +27,11 @@ public final class Hands {
         double side = right ? 1 : -1;
         ClientData.Act act = ClientData.act(p);
         Vec3 point = ClientData.SWINGS.get(p.getUUID());
+        if (point == null && ClientEvents.climbArms(p)) { // hand over hand
+            double step = Math.sin(ClientEvents.climbCycle(p, partial) + (right ? 0 : Math.PI));
+            return new Vec3(side * (0.44 - step * 0.04), -0.16 + step * 0.22, -0.78 - Math.max(0, step) * 0.08);
+        }
+        if (point == null && !right && ClientData.holdsLead(p)) return new Vec3(-0.36, -0.32, -0.75);
         if (point != null) {
             double bob = Math.sin((ClientData.ticks + partial) * 0.22) * 0.02;
             if (!right) return new Vec3(-0.46, -0.34 - bob, -0.72);

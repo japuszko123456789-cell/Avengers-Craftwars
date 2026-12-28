@@ -18,7 +18,7 @@ public class SettingsScreen extends Screen {
     @Override
     protected void init() {
         toggle(height / 2 - 34, "Camera rolling (flips)", Settings.CAMERA_ROLL);
-        toggle(height / 2 - 8, "Camera lean while swinging", Settings.CAMERA_TILT);
+        toggle(height / 2 - 8, "Camera lean (swing and climb)", Settings.CAMERA_TILT);
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
                 .bounds(width / 2 - 50, height / 2 + 34, 100, 20).build());
     }

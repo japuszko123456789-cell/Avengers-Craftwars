@@ -22,7 +22,7 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/out && cp -r shots /tmp/out/ || true
-          cp client.log server.log rcon.log sounds.log /tmp/out/ || true
+          cp client.log server.log rcon.log /tmp/out/ || true
           cd /tmp/out && git init -q && git checkout -qb spiderman-shots && git add -A
           git -c user.name=ci -c user.email=ci@example.com commit -qm "game test results"
           git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} spiderman-shots

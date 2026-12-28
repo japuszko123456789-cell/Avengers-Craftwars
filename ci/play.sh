@@ -15,31 +15,34 @@ gradle runClient > client.log 2>&1 &
 for i in $(seq 120); do grep -q 'Dev joined the game' server.log && break; sleep 5; done
 sleep 40
 W=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $W; xdotool mousemove 960 540; sleep 1
-r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "gamemode creative Dev" \
-  "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 0" "item replace entity Dev hotbar.0 with avengerscraftwars:spider_syringe"
+r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "gamemode creative Dev" "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 0" "item replace entity Dev hotbar.0 with avengerscraftwars:spider_syringe"
 sleep 3; click 3; sleep 3; tap m; sleep 2
-r "item replace entity Dev hotbar.0 with minecraft:diamond_sword{Enchantments:[{id:sharpness,lvl:1}]}" "item replace entity Dev weapon.offhand with minecraft:shield"
-r "gamemode survival Dev" "fill -6 -48 -4 6 -48 40 minecraft:stone" "tp Dev 0.5 -60 0.5 0 -40"; sleep 3; shot 01_holding_items
-tap F5; tap F5; sleep 1; xdotool keydown r; sleep 0.8; shot 02_swing_front; xdotool keyup r; sleep 4
-tap F5; r "tp Dev 0.5 -60 0.5 0 -40"; sleep 2; xdotool keydown r; sleep 0.8; shot 03_swing_first; xdotool keyup r; sleep 4
+r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"
 
-r "fill -6 -48 -4 6 -48 40 minecraft:air" "gamemode creative Dev" "item replace entity Dev weapon.offhand with minecraft:air" "item replace entity Dev hotbar.0 with minecraft:air"
-r "fill -4 -60 6 -4 -57 6 minecraft:stone" "fill 4 -60 6 4 -57 6 minecraft:stone"
-r "tp Dev 0.5 -60 0.5 facing -3.5 -59 6.5"; sleep 3; tap v; sleep 2
-r "tp Dev 0.5 -60 0.5 facing 4.5 -59 6.5"; sleep 2; tap v; sleep 2
-r "tp Dev 0.5 -60 3.5 0 0"; sleep 3; shot 04_wall
-for i in 1 2 3; do click 1; sleep 1; done; shot 05_wall_3_punches
-click 1; sleep 1; click 1; sleep 2; shot 06_wall_broken
-r "fill -4 -60 6 4 -57 6 minecraft:air"
+# one block step: must NOT climb
+r "fill -2 -60 2 2 -60 2 minecraft:stone" "tp Dev 0.5 -60 1.6 0 0"; sleep 3
+xdotool keydown space; sleep 0.3; r "data get entity Dev Pos"; shot 01_one_block_jump; xdotool keyup space; sleep 2
+# tall wall: climbs
+r "fill -2 -60 2 2 -52 2 minecraft:stone" "tp Dev 0.5 -60 1.6 0 0"; sleep 3
+xdotool keydown w; sleep 0.3; xdotool keydown space; sleep 0.9; shot 02_climb_first; xdotool keyup space; sleep 0.2; xdotool keyup w
+r "data get entity Dev Pos"
+r "tp Dev 0.5 -57 1.69 0 0"; xdotool keydown w; sleep 0.2; tap F5; sleep 0.6; shot 03_climb_third; xdotool keyup w
+r "tp Dev 0.5 -57 1.69 0 0"; xdotool keydown w; sleep 0.4; shot 04_climb_third_b; xdotool keyup w; tap F5; tap F5; sleep 3
 
-mob() { r "kill @e[type=!player]"; r "tp Dev 0.5 -60 0.5 0 8" "summon $2 0.5 -60 3.5 {NoAI:1b,Rotation:[180f,0f]$3}"; sleep 3; shot ${1}_before; tap z; sleep 5; shot ${1}_webbed; sleep 58; }
-mob 07_witch minecraft:witch ""
-mob 08_farmer minecraft:villager ",VillagerData:{profession:\"minecraft:farmer\",level:2,type:\"minecraft:plains\"}"
-mob 09_desert minecraft:villager ",VillagerData:{profession:\"minecraft:librarian\",level:2,type:\"minecraft:desert\"}"
+# cocoon a zombie, then lead it
+r "fill -2 -60 2 2 -52 2 minecraft:air" "gamemode creative Dev" "kill @e[type=!player]"
+r "tp Dev 0.5 -60 0.5 0 12" "summon minecraft:husk 0.5 -60 4.5 {Rotation:[180f,0f],PersistenceRequired:1b}"
+r "tp Dev 0.5 -60 0.5 facing 0.5 -59 4.5"; sleep 1; tap z; sleep 5
+r "data get entity @e[type=husk,limit=1] Pos"
+r "tp Dev 0.5 -60 0.5 facing 0.5 -59.4 4.5"; sleep 2; shot 05_cocooned
+tap v; sleep 2; shot 06_leashed
+r "tp Dev 0.5 -60 -7.5 0 15"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 07_dragged
+r "gamemode spectator Dev" "tp Dev 8 -57 -6 facing 0.5 -60 -6"; sleep 3; shot 08_dragged_side
+r "gamemode creative Dev" "tp Dev 0.5 -60 -7.5 0 15"; sleep 3; shot 09_after_spectate
+tap v; sleep 3; r "data get entity @e[type=husk,limit=1] Pos"
 
-r "kill @e[type=!player]"; tap h; sleep 3; shot 10_menu
-xdotool mousemove 1160 908; sleep 1; click 1; sleep 2; shot 11_settings
-xdotool mousemove 960 444; sleep 1; click 1; sleep 2; shot 12_roll_on
+# swing past a block so the web has to bend round it
+r "kill @e[type=!player]" "gamemode survival Dev" "fill -6 -48 -4 6 -48 40 minecraft:stone" "fill -1 -55 6 1 -54 7 minecraft:stone" "tp Dev 0.5 -60 0.5 0 -40"; sleep 3
+tap F5; xdotool keydown r; sleep 0.5; shot 10_swing_a; sleep 0.6; shot 11_swing_b; xdotool keyup r; sleep 1; shot 12_swing_released
 r "stop"; sleep 10
-python3 ci/sounds.py | tee sounds.log
 pkill java; true
