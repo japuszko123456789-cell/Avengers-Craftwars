@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.model.VillagerHeadModel;
+import net.minecraft.client.model.VillagerModel;
 import net.minecraft.client.model.WitchModel;
 import net.minecraft.client.model.geom.ModelPart;
 import java.util.ArrayList;
@@ -57,13 +57,13 @@ public class CocoonLayer<T extends LivingEntity, M extends EntityModel<T>> exten
         List<ModelPart> hidden = new ArrayList<>();
         if (model instanceof HumanoidModel<?> human) hide(hidden, human.hat);
         if (model instanceof PlayerModel<?> p) hide(hidden, p.jacket, p.leftSleeve, p.rightSleeve, p.leftPants, p.rightPants);
-        VillagerHeadModel villager = model instanceof VillagerHeadModel v && !(model instanceof WitchModel<?>) ? v : null;
-        if (villager != null) villager.hatVisible(false);
+        if (model instanceof VillagerModel<?> villager && !(model instanceof WitchModel<?>)) {
+            hide(hidden, villager.root().getChild("head").getChild("hat"));
+        }
 
         model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light,
                 OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
 
         for (ModelPart part : hidden) part.visible = true;
-        if (villager != null) villager.hatVisible(true);
     }
 }

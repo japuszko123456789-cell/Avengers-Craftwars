@@ -86,15 +86,17 @@ public class AbilityScreen extends Screen {
         McGui.panel(g, cx - (int) (176 * open), cy - (int) (110 * open), cx + (int) (176 * open), cy + (int) (110 * open));
         if (time < 0.25f) return;
 
-        McGui.icon(g, "swing", left + 6, top + 2, 28);
+        g.blit(new net.minecraft.resources.ResourceLocation(CraftwarsMod.ID, "textures/gui/hero_spiderman.png"),
+                left + 8, top + 4, 24, 24, 0f, 0f, 45, 45, 45, 45);
         label(g, "Spider-Man", left + 36, top + 8, 0x303030);
         label(g, powered ? "Powers active" : "Use the syringe to get powers", left + 36, top + 18,
                 powered ? 0x1B6B22 : 0x707070);
 
         // black "window" with a live preview, like the inventory
         int px = width / 2 - 122;
-        McGui.slot(g, px - 46, top + 32, 92, 0xFF000000);
-        g.fill(px - 44, top + 34, px + 44, bottom - 32, 0xFF000000);
+        g.fill(px - 47, top + 33, px + 47, bottom - 31, 0xFFFFFFFF);
+        g.fill(px - 47, top + 33, px + 45, bottom - 33, 0xFF373737);
+        g.fill(px - 45, top + 35, px + 45, bottom - 33, 0xFF000000);
         if (minecraft.player != null) {
             InventoryScreen.renderEntityInInventoryFollowsMouse(g, px, bottom - 42, 56,
                     px - mouseX, bottom - 132 - mouseY, minecraft.player);
