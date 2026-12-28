@@ -44,10 +44,6 @@ public class ServerEvents {
         if (!(event.getTarget() instanceof Mob mob) || !Power.isSpider(event.getEntity())) return;
         boolean client = event.getLevel().isClientSide();
         if (client ? !ClientData.cocooned(mob) : !Webs.cocooned(mob)) return;
-        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
-                && event.getEntity() instanceof ServerPlayer player) {
-            Webs.toggleLead(player, mob);
-        }
         event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
         event.setCanceled(true); // no trading with a cocoon
     }

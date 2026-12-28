@@ -96,6 +96,7 @@ public final class ClientEvents {
             while (ClientSetup.SUIT.consumeClick()) Network.send(new Network.Toggle(Power.SUIT_OFF));
             climb(mc, player);
             swing(mc, player);
+            lead(mc, player);
             barrierOrZip(mc, player);
             zip(player);
             while (ClientSetup.KEYS[Ability.SHOT.ordinal()].consumeClick()) use(Ability.SHOT);
@@ -326,11 +327,6 @@ public final class ClientEvents {
     private static void barrierOrZip(Minecraft mc, LocalPlayer player) {
         while (ClientSetup.KEYS[Ability.BARRIER.ordinal()].consumeClick()) {
             if (!mc.options.keyShift.isDown()) {
-                net.minecraft.world.entity.Entity wrapped = aimedCocoon(mc, player);
-                if (wrapped != null) {
-                    Network.send(new Network.Leash(wrapped.getId()));
-                    continue;
-                }
                 use(Ability.BARRIER);
                 continue;
             }
@@ -344,11 +340,33 @@ public final class ClientEvents {
         }
     }
 
+    private static boolean leadKeyWasDown;
+    /** What the lead key would do right now, or null to show no prompt. */
+    static String leadPrompt;
+
+    /** One press of the lead key: web the cocoon you look at, or let go. */
+    private static void lead(Minecraft mc, LocalPlayer player) {
+        boolean pressed = false;
+        while (ClientSetup.LEAD.consumeClick()) pressed = true;
+        boolean repeat = leadKeyWasDown; // holding the key must not flip it back and forth
+        leadKeyWasDown = ClientSetup.LEAD.isDown();
+        leadPrompt = null;
+        if (!Power.isSpider(player) || player.isSpectator()) return;
+        net.minecraft.world.entity.Entity aimed = aimedCocoon(mc, player);
+        boolean mine = aimed != null && player.getUUID().equals(ClientData.LEASHED.get(aimed.getId()));
+        boolean holding = ClientData.holdsLead(player);
+        if (aimed != null) leadPrompt = mine ? "Unlead" : "Lead";
+        else if (holding) leadPrompt = "Unlead";
+        if (pressed && !repeat && leadPrompt != null) {
+            Network.send(new Network.Leash(aimed != null ? aimed.getId() : -1)); // -1: let go of all
+        }
+    }
+
     private static net.minecraft.world.entity.Entity aimedCocoon(Minecraft mc, LocalPlayer player) {
         Vec3 start = player.getEyePosition(), end = start.add(player.getLookAngle().scale(12));
         var hit = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(mc.level, player, start, end,
                 new net.minecraft.world.phys.AABB(start, end).inflate(1), ClientData::cocooned);
-        return hit == null ? null : hit.getEntity();
+        return hit == null || !player.hasLineOfSight(hit.getEntity()) ? null : hit.getEntity();
     }
 
     private static void zip(LocalPlayer player) {

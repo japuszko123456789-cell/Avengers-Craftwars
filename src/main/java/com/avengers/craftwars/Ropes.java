@@ -172,7 +172,7 @@ public final class Ropes {
                 LEADS.put(lead.getKey(), r);
             }
             r.end = knot;
-            r.segment = Math.max(3.0, hand.distanceTo(knot) * 1.02) / (r.now.length - 1);
+            r.segment = hand.distanceTo(knot) * 1.01 / (r.now.length - 1);
             r.old[0] = r.now[0];
             r.now[0] = hand;
             simulate(level, r, true, true);
@@ -182,6 +182,8 @@ public final class Ropes {
             var entry = leads.next();
             if (!ClientData.LEASHED.containsKey(entry.getKey())) {
                 drop(entry.getValue());
+                entry.getValue().pinEnd = false; // nothing stays stuck to the creature
+                entry.getValue().life = 30;
                 leads.remove();
             }
         }

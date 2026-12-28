@@ -23,14 +23,11 @@ r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"
 for i in 1 2 3 4; do r "kill @e[type=slime]"; sleep 2; done
 r "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 8" "summon minecraft:husk 0.5 -60 3.5 {Rotation:[180f,0f],PersistenceRequired:1b,NoAI:1b}"
 sleep 3; r "tp Dev 0.5 -60 0.5 0 8"; sleep 1; tap z; sleep 6
-r "kill @e[type=slime]" "tp Dev 0.5 -60 0.5 0 8"; sleep 2; shot 01_cocooned; r "data get entity @e[type=husk,limit=1] ForgeData"
-click 3; sleep 2; shot 02_after_click; r "data get entity @e[type=husk,limit=1] ForgeData"
-r "tp Dev 0.5 -60 -6.5 0 8"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 03_dragged
-r "kill @e[type=slime]" "tp Dev 0.5 -60 -6.5 facing entity @e[type=husk,limit=1] eyes"; sleep 1
-r "data get entity @e[type=husk,limit=1] Pos"
-r "execute at @e[type=husk,limit=1] run tp Dev ~ ~ ~-2.5 0 8"; sleep 2; shot 04_before_release
-xdotool mousedown 3; sleep 1.5; xdotool mouseup 3; sleep 2; shot 05_released_by_hold
-r "data get entity @e[type=husk,limit=1] Pos"
-r "tp Dev 0.5 -60 -20.5 0 8"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 06_stays
+r "kill @e[type=slime]" "tp Dev 0.5 -60 0.5 0 8"; sleep 2; shot 01_prompt
+tap c; sleep 2; shot 02_led_prompt_unlead; r "data get entity @e[type=husk,limit=1] ForgeData"
+tap F5; r "tp Dev 0.5 -60 1.5 70 25"; sleep 3; shot 03_close_side; r "data get entity @e[type=husk,limit=1] Pos"
+r "tp Dev 0.5 -60 -5.5 70 25"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 04_dragging
+tap c; sleep 0.6; shot 05_just_released; sleep 3; shot 06_after_release
+r "tp Dev 0.5 -60 -14.5 70 25"; sleep 4; r "data get entity @e[type=husk,limit=1] Pos"; shot 07_stays
 r "stop"; sleep 10
 pkill java; true

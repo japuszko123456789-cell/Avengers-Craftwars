@@ -117,7 +117,8 @@ public final class Network {
         toClient(Leashed.class, (m, b) -> { b.writeVarInt(m.entity()); b.writeUUID(m.holder()); b.writeBoolean(m.on()); },
                 b -> new Leashed(b.readVarInt(), b.readUUID(), b.readBoolean()), m -> ClientData.leashed(m));
         toServer(Leash.class, (m, b) -> b.writeVarInt(m.entity()), b -> new Leash(b.readVarInt()), (p, m) -> {
-            if (p.level().getEntity(m.entity()) instanceof net.minecraft.world.entity.Mob mob) Webs.toggleLead(p, mob);
+            if (m.entity() < 0) Webs.releaseAll(p);
+            else if (p.level().getEntity(m.entity()) instanceof net.minecraft.world.entity.Mob mob) Webs.toggleLead(p, mob);
         });
 
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
