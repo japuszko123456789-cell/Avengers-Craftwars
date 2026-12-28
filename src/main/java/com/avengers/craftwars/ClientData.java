@@ -21,6 +21,14 @@ public final class ClientData {
     public record Wrapping(int hits, int until) {}
     public static Vec3 preview;
     public static int myBarriers;
+    /** cocooned creature id -> who leads it */
+    public static final Map<Integer, UUID> LEASHED = new HashMap<>();
+    /** creatures that were picked up: no more floor webs */
+    public static final java.util.Set<Integer> CARRIED = new java.util.HashSet<>();
+
+    public static boolean holdsLead(Player p) {
+        return LEASHED.containsValue(p.getUUID());
+    }
     /** barrier id -> {times punched, when last punched} */
     public static final Map<Integer, int[]> PUNCHED = new HashMap<>();
     public static int attachedAt;
@@ -42,6 +50,8 @@ public final class ClientData {
         WEBBED.clear();
         barriers = new ArrayList<>();
         myBarriers = 0;
+        LEASHED.clear();
+        CARRIED.clear();
         PUNCHED.clear();
         Arrays.fill(COOLDOWN, 0);
         senseTicks = 0;
@@ -91,6 +101,7 @@ public final class ClientData {
     static void webbed(Network.Webbed m) {
         Web old = WEBBED.get(m.entity());
         if (old != null && old.cocoon() && !m.cocoon() && ticks < old.until()) return;
+        if (m.cocoon()) CARRIED.remove(m.entity());
         WEBBED.put(m.entity(), new Web(ticks + m.ticks(), ticks, m.cocoon()));
     }
 
@@ -124,6 +135,11 @@ public final class ClientData {
             if (b.id() != m.barrier()) continue;
             for (int i = 0; i < 6; i++) Ropes.bit(b.a().lerp(b.b(), Math.random()), Vec3.ZERO);
         }
+    }
+
+    static void leashed(Network.Leashed m) {
+        CARRIED.add(m.entity());
+        if (m.on()) LEASHED.put(m.entity(), m.holder()); else LEASHED.remove(m.entity());
     }
 
     static void tether(Network.Tether m) {

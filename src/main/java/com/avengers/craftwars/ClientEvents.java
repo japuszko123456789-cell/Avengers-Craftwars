@@ -35,6 +35,20 @@ public final class ClientEvents {
     private static boolean swingWasDown;
     private static Vec3 zipTarget;
     private static int zipTicks;
+    private static float climbPitch, climbPitchOld;
+
+    /** Phase of the crawl: follows how far you have climbed, so hands do not slide. */
+    public static float climbCycle(Player p, float partial) {
+        double x = net.minecraft.util.Mth.lerp(partial, p.xo, p.getX());
+        double y = net.minecraft.util.Mth.lerp(partial, p.yo, p.getY());
+        double z = net.minecraft.util.Mth.lerp(partial, p.zo, p.getZ());
+        return (float) ((x + y + z) * 3.6);
+    }
+
+    /** First person climbing arms, only with an empty main hand so items stay usable. */
+    public static boolean climbArms(Player p) {
+        return p.getMainHandItem().isEmpty() && !ClientData.SWINGS.containsKey(p.getUUID()) && Power.climbing(p);
+    }
     private static float[] cocoonLook;
     private static int boingAt;
     private static double highest = -1.0E9;
@@ -105,6 +119,15 @@ public final class ClientEvents {
             }
         }
         Ropes.tick();
+
+        // while climbing, the view tips the way you crawl (only with a camera setting on)
+        float want = 0;
+        if (Power.climbing(player) && (Settings.CAMERA_TILT.get() || Settings.CAMERA_ROLL.get())) {
+            double moving = player.getY() - player.yo;
+            want = moving > 0.05 ? -28 : moving < -0.05 ? 20 : -8;
+        }
+        climbPitchOld = climbPitch;
+        climbPitch += (want - climbPitch) * 0.15f;
     }
 
     /** Land from 4 blocks or more and you roll out of it. */
@@ -303,6 +326,11 @@ public final class ClientEvents {
     private static void barrierOrZip(Minecraft mc, LocalPlayer player) {
         while (ClientSetup.KEYS[Ability.BARRIER.ordinal()].consumeClick()) {
             if (!mc.options.keyShift.isDown()) {
+                net.minecraft.world.entity.Entity wrapped = aimedCocoon(mc, player);
+                if (wrapped != null) {
+                    Network.send(new Network.Leash(wrapped.getId()));
+                    continue;
+                }
                 use(Ability.BARRIER);
                 continue;
             }
@@ -314,6 +342,13 @@ public final class ClientEvents {
                 player.playSound(Sounds.THWIP.get(), 0.9f, 1.15f);
             }
         }
+    }
+
+    private static net.minecraft.world.entity.Entity aimedCocoon(Minecraft mc, LocalPlayer player) {
+        Vec3 start = player.getEyePosition(), end = start.add(player.getLookAngle().scale(12));
+        var hit = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(mc.level, player, start, end,
+                new net.minecraft.world.phys.AABB(start, end).inflate(1), ClientData::cocooned);
+        return hit == null ? null : hit.getEntity();
     }
 
     private static void zip(LocalPlayer player) {
@@ -445,6 +480,12 @@ public final class ClientEvents {
     public static void lean(RenderPlayerEvent.Pre event) {
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
+        Player climber = event.getEntity();
+        Direction wall = Power.climbing(climber) ? Power.wall(climber) : null;
+        if (wall != null) { // chest to the wall
+            climber.yBodyRot = climber.yBodyRotO = wall.toYRot();
+            pose.translate(wall.getStepX() * 0.08, 0, wall.getStepZ() * 0.08);
+        }
         float roll = rollProgress(event.getEntity(), event.getPartialTick());
         if (roll >= 0) pose.translate(0, -0.45 * Math.sin(Math.PI * roll), 0); // close to the floor
         pose.translate(0, 0.9, 0);
@@ -462,6 +503,11 @@ public final class ClientEvents {
     public static void cameraLean(ViewportEvent.ComputeCameraAngles event) {
         float[] head = Motion.camera((float) event.getPartialTick());
         event.setPitch(event.getPitch() + head[0]);
+        if (Minecraft.getInstance().getCameraEntity() == Minecraft.getInstance().player
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+            float tip = net.minecraft.util.Mth.lerp((float) event.getPartialTick(), climbPitchOld, climbPitch);
+            event.setPitch(net.minecraft.util.Mth.clamp(event.getPitch() + tip, -89, 89));
+        }
         event.setRoll(event.getRoll() + head[1]);
         Cam.yaw = event.getYaw();
         Cam.pitch = event.getPitch();
@@ -498,13 +544,14 @@ public final class ClientEvents {
         boolean swinging = ClientData.SWINGS.containsKey(player.getUUID());
         boolean tether = ClientData.TETHERS.containsKey(player.getUUID());
         boolean acting = act != null && act.type() != Abilities.ANIM_DODGE && act.type() != Abilities.ANIM_ROLL;
-        if (!swinging && !acting && !tether) return;
+        boolean climbing = climbArms(player);
+        if (!swinging && !acting && !tether && !climbing) return;
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
 
         float partial = event.getPartialTick();
         arm(player, true, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
-        if (swinging || (acting && act.type() != Abilities.ANIM_BARRIER)) {
+        if (swinging || climbing || (acting && act.type() != Abilities.ANIM_BARRIER)) {
             arm(player, false, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         }
     }
