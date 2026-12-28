@@ -24,11 +24,11 @@ public final class ClientSetup {
             key("swing", GLFW.GLFW_KEY_R),
             key("barrier", GLFW.GLFW_KEY_V),
             key("shot", GLFW.GLFW_KEY_G),
-            key("cocoon", GLFW.GLFW_KEY_B)
+            key("web_cocoon", GLFW.GLFW_KEY_Z)
     };
     public static final KeyMapping MENU = key("menu", GLFW.GLFW_KEY_H);
-    public static final KeyMapping MASK = key("mask", GLFW.GLFW_KEY_M);
-    public static final KeyMapping SUIT = key("suit", GLFW.GLFW_KEY_N);
+    public static final KeyMapping MASK = key("toggle_mask", GLFW.GLFW_KEY_N);
+    public static final KeyMapping SUIT = key("toggle_suit", GLFW.GLFW_KEY_M);
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.avengerscraftwars." + name, InputConstants.Type.KEYSYM, code,

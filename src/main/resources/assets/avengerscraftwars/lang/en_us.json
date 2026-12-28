@@ -6,8 +6,8 @@
   "key.avengerscraftwars.menu": "Spider Abilities Menu",
   "itemGroup.avengerscraftwars.spiderman": "Spider-Man Powers",
   "key.avengerscraftwars.barrier": "Web Barrier (sneak: Zip)",
-  "key.avengerscraftwars.cocoon": "Web Cocoon",
-  "key.avengerscraftwars.mask": "Mask On/Off",
-  "key.avengerscraftwars.suit": "Suit On/Off",
+  "key.avengerscraftwars.web_cocoon": "Web Cocoon",
+  "key.avengerscraftwars.toggle_mask": "Mask On/Off",
+  "key.avengerscraftwars.toggle_suit": "Suit On/Off",
   "item.avengerscraftwars.empty_syringe": "Empty Syringe (removes powers)"
 }

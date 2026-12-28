@@ -38,6 +38,7 @@ public final class ClientEvents {
     private static float[] cocoonLook;
     private static int boingAt;
     private static double highest = -1.0E9;
+    private static LocalPlayer body;
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -56,6 +57,13 @@ public final class ClientEvents {
         if (player == null || mc.level == null || mc.isPaused()) return;
 
         ClientData.ticks++;
+        if (body != player) { // joined, respawned or changed dimension
+            body = player;
+            highest = player.getY();
+            anchor = null;
+            zipTarget = null;
+            ClientData.SWINGS.remove(player.getUUID());
+        }
         for (AbstractClientPlayer other : mc.level.players()) {
             Power.setFlags(other, ClientData.FLAGS.getOrDefault(other.getUUID(), 0));
         }
