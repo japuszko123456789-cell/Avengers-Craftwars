@@ -272,7 +272,10 @@ public final class Ropes {
             }
             r.now[i] = at;
         }
-        if (pinEnd) r.now[n - 1] = r.end;
+        if (pinEnd) { // remember the last spot too, or the end is drawn stretched back to where it began
+            r.old[n - 1] = r.now[n - 1];
+            r.now[n - 1] = r.end;
+        }
         for (int pass = 0; pass < 6; pass++) {
             for (int i = 0; i < n - 1; i++) {
                 Vec3 d = r.now[i + 1].subtract(r.now[i]);
