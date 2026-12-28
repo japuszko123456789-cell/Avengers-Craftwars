@@ -28,6 +28,7 @@ public class Hud implements IGuiOverlay {
         if (shownAt < 0) shownAt = ClientData.ticks;
         float time = ClientData.ticks + partialTick;
         Font font = mc.font;
+        leadPrompt(g, font, width, height);
         Hero hero = Power.hero(mc.player);
         int barWidth = FACE + 4 + hero.abilities.length * STEP - (STEP - SLOT);
         int left0 = width - barWidth - 4;
@@ -101,6 +102,21 @@ public class Hud implements IGuiOverlay {
         g.pose().scale(0.75f, 0.75f, 1);
         g.drawString(font, text, 0, 0, colour);
         g.pose().popPose();
+    }
+
+    /** A key and a word under the crosshair, when there is a cocoon to lead or let go. */
+    private static void leadPrompt(GuiGraphics g, Font font, int width, int height) {
+        String label = ClientEvents.leadPrompt;
+        if (label == null || Minecraft.getInstance().screen != null) return;
+        String key = ClientSetup.LEAD.getTranslatedKeyMessage().getString().toUpperCase(java.util.Locale.ROOT);
+        int cap = Math.max(13, font.width(key) + 6);
+        int w = cap + font.width(label) + 13;
+        int x = (width - w) / 2, y = height / 2 + 26;
+        g.fill(x, y, x + w, y + 19, 0xC0101014);
+        g.fill(x + 3, y + 3, x + 3 + cap, y + 16, 0xFFB0B0B0);
+        g.fill(x + 4, y + 4, x + 2 + cap, y + 15, 0xFF303030);
+        g.drawString(font, key, x + 3 + (cap - font.width(key) + 1) / 2, y + 6, 0xFFFFFF);
+        g.drawString(font, label, x + cap + 8, y + 6, 0xFFFFFF);
     }
 
     /** The little key box on the top left corner of a slot. */

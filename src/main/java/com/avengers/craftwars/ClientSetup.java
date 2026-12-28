@@ -29,6 +29,7 @@ public final class ClientSetup {
     public static final KeyMapping MENU = key("menu", GLFW.GLFW_KEY_H);
     public static final KeyMapping MASK = key("toggle_mask", GLFW.GLFW_KEY_N);
     public static final KeyMapping SUIT = key("toggle_suit", GLFW.GLFW_KEY_M);
+    public static final KeyMapping LEAD = key("lead", GLFW.GLFW_KEY_C);
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.avengerscraftwars." + name, InputConstants.Type.KEYSYM, code,
@@ -41,6 +42,7 @@ public final class ClientSetup {
         event.register(MENU);
         event.register(MASK);
         event.register(SUIT);
+        event.register(LEAD);
     }
 
     @SubscribeEvent

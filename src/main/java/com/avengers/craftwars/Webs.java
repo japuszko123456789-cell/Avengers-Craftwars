@@ -58,16 +58,10 @@ public final class Webs {
 
     private static final Map<UUID, Lead> LEADS = new HashMap<>();
 
-    private static final java.util.Map<java.util.UUID, Long> LAST_TOGGLE = new java.util.HashMap<>();
-
     /** Puts a web lead on a cocooned creature, or lets it go. */
     public static void toggleLead(ServerPlayer player, Mob mob) {
         if (!Power.isSpider(player) || player.isSpectator() || !player.isAlive() || !cocooned(mob)
                 || mob.level() != player.level() || player.distanceTo(mob) > 14 || !player.hasLineOfSight(mob)) return;
-        // a held button repeats the click: one toggle per press
-        long now = player.level().getGameTime();
-        Long last = LAST_TOGGLE.put(player.getUUID(), now);
-        if (last != null && now - last >= 0 && now - last < 8) return;
         Lead old = LEADS.get(mob.getUUID());
         if (old != null) {
             letGo(old);
@@ -87,6 +81,14 @@ public final class Webs {
             lead.mob.setDeltaMovement(lead.velocity);
             Network.around(lead.mob, new Network.Leashed(lead.mob.getId(), lead.player.getUUID(), false));
         }
+    }
+
+    public static void releaseAll(ServerPlayer player) {
+        LEADS.values().removeIf(lead -> {
+            if (lead.player != player) return false;
+            letGo(lead);
+            return true;
+        });
     }
 
     private static void tickLeads() {
