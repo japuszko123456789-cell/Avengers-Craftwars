@@ -22,7 +22,7 @@ import java.util.*;
 public final class Abilities {
     public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4, ANIM_ROLL = 5;
     public static final int ANIM_BLAST_R = 6, ANIM_BLAST_L = 7, ANIM_SUIT_UP = 8, ANIM_SUIT_DOWN = 9,
-            ANIM_UNIBEAM = 10, ANIM_LAND = 11;
+            ANIM_UNIBEAM = 10, ANIM_LAND = 11, ANIM_LASERS = 12;
 
     public static final int NEEDED = 7;
     private static final Map<String, Long> READY_AT = new HashMap<>();
@@ -60,7 +60,7 @@ public final class Abilities {
             case BARRIER -> barrier(player);
             case SHOT -> volley(player, null, false);
             case COCOON -> cocoon(player);
-            case CALL, FLIGHT, BLASTER, UNIBEAM, MISSILES -> IronMan.use(player, ability);
+            case CALL, FLIGHT, BLASTER, UNIBEAM, LASERS -> IronMan.use(player, ability);
             default -> false;
         };
         if (used) {

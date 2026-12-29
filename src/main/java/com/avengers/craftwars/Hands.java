@@ -37,8 +37,7 @@ public final class Hands {
                 double back = Math.max(0, 1 - (ClientData.ticks - act.start() + partial) / 5.0) * 0.08;
                 return new Vec3(side * 0.30, -0.20, -0.74 + back);
             }
-            double fast = IronClient.fast(p, partial);
-            return new Vec3(side * (0.56 + fast * 0.08), -0.27 - fast * 0.05, -0.85);
+            return new Vec3(side * 0.56, -0.4, -0.85);
         }
         if (point == null && act == null && right == mainRight(p) && ClientData.holdsLead(p)) {
             return new Vec3(side * 0.36, -0.32, -0.75);

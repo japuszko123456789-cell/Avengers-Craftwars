@@ -155,10 +155,58 @@ public final class Quads {
         }
     }
 
-    /** A blue thruster flame from a towards b: bright core, soft outside. */
-    public static void flame(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 dir, double length, double width) {
-        glowBar(pose, out, a, a.add(dir.scale(length * 0.55)), width * 0.55, 0.01, 0xE8FBFF, 1f, 0.7f);
-        glowBar(pose, out, a, a.add(dir.scale(length)), width, 0.015, 0x2F8CFF, 0.8f, 0.15f);
+    private static final RenderType[] FIRE = new RenderType[8];
+    private static final RenderType HALO = RenderType.entityTranslucentEmissive(
+            new ResourceLocation(CraftwarsMod.ID, "textures/halo.png"));
+
+    private static RenderType fireFrame(int i) {
+        if (FIRE[i] == null) {
+            FIRE[i] = RenderType.entityTranslucentEmissive(
+                    new ResourceLocation(CraftwarsMod.ID, "textures/fire_" + i + ".png"));
+        }
+        return FIRE[i];
+    }
+
+    /** Animated pixel fire from a nozzle towards dir: two layers of crossed sheets and a soft glow. */
+    public static void fire(PoseStack pose, MultiBufferSource buffers, Vec3 from, Vec3 dir, double length,
+                            double width, float time) {
+        Vec3 unit = dir.normalize();
+        Vec3 ref = Math.abs(unit.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 s = unit.cross(ref).normalize();
+        Vec3 t = unit.cross(s).normalize();
+        int frame = (int) Math.floor(time * 0.9f);
+        for (int layer = 0; layer < 2; layer++) {
+            VertexConsumer out = buffers.getBuffer(fireFrame(Math.floorMod(frame + layer * 3, 8)));
+            double flicker = 1 + Math.sin(time * (2.3 + layer) + layer * 2) * 0.1;
+            double len = length * flicker * (layer == 0 ? 1 : 0.6), half = width * (layer == 0 ? 1 : 0.6);
+            for (int k = 0; k < 2; k++) {
+                Vec3 side = (layer == 0 ? (k == 0 ? s : t) : (k == 0 ? s.add(t) : s.subtract(t)).normalize()).scale(half);
+                Vec3 end = from.add(unit.scale(len));
+                sheet(pose, out, from.subtract(side), from.add(side), end.add(side), end.subtract(side));
+            }
+        }
+        halo(pose, buffers, from.add(unit.scale(0.04)), width * 1.7);
+    }
+
+    /** A soft ball of light. */
+    public static void halo(PoseStack pose, MultiBufferSource buffers, Vec3 at, double size) {
+        VertexConsumer out = buffers.getBuffer(HALO);
+        double h = size / 2;
+        Vec3 x = new Vec3(h, 0, 0), y = new Vec3(0, h, 0), z = new Vec3(0, 0, h);
+        for (Vec3[] plane : new Vec3[][]{{x, y}, {z, y}, {x, z}}) {
+            Vec3 a = plane[0], b = plane[1];
+            sheet(pose, out, at.subtract(a).add(b), at.add(a).add(b), at.add(a).subtract(b), at.subtract(a).subtract(b));
+        }
+    }
+
+    private static void sheet(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+        Vec3[] p = {a, b, c, d};
+        float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+        for (int i = 0; i < 4; i++) {
+            out.vertex(pose.last().pose(), (float) p[i].x, (float) p[i].y, (float) p[i].z).color(255, 255, 255, 255)
+                    .uv(uv[i][0], uv[i][1]).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(FULL)
+                    .normal(pose.last().normal(), 0, 1, 0).endVertex();
+        }
     }
 
     /** A little cube, used for knots and blobs. */

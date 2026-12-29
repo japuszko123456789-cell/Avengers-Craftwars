@@ -168,10 +168,10 @@
   "subtitle": "Suit piece flies in",
   "sounds": [
    {
-    "name": "minecraft:entity.firework_rocket.launch",
+    "name": "minecraft:item.trident.riptide_1",
     "type": "event",
-    "volume": 0.45,
-    "pitch": 0.9
+    "volume": 0.35,
+    "pitch": 1.35
    }
   ]
  },
@@ -179,10 +179,10 @@
   "subtitle": "Suit piece locks on",
   "sounds": [
    {
-    "name": "minecraft:block.iron_trapdoor.close",
+    "name": "minecraft:item.armor.equip_netherite",
     "type": "event",
-    "volume": 0.55,
-    "pitch": 1.1
+    "volume": 1.0,
+    "pitch": 0.9
    }
   ]
  },
@@ -190,10 +190,10 @@
   "subtitle": "Thrusters fire",
   "sounds": [
    {
-    "name": "minecraft:entity.blaze.shoot",
+    "name": "minecraft:item.firecharge.use",
     "type": "event",
-    "volume": 0.35,
-    "pitch": 0.7
+    "volume": 0.6,
+    "pitch": 0.8
    }
   ]
  },
@@ -201,10 +201,10 @@
   "subtitle": "Repulsor blast",
   "sounds": [
    {
-    "name": "minecraft:entity.blaze.shoot",
+    "name": "minecraft:entity.firework_rocket.blast",
     "type": "event",
-    "volume": 0.3,
-    "pitch": 1.7
+    "volume": 0.45,
+    "pitch": 1.5
    }
   ]
  },
@@ -212,10 +212,10 @@
   "subtitle": "Unibeam charges",
   "sounds": [
    {
-    "name": "minecraft:block.beacon.power_select",
+    "name": "minecraft:block.respawn_anchor.charge",
     "type": "event",
-    "volume": 0.6,
-    "pitch": 1.6
+    "volume": 0.8,
+    "pitch": 1.3
    }
   ]
  },
@@ -223,32 +223,109 @@
   "subtitle": "Unibeam fires",
   "sounds": [
    {
-    "name": "minecraft:block.beacon.activate",
+    "name": "minecraft:block.end_portal.spawn",
     "type": "event",
-    "volume": 0.8,
-    "pitch": 1.8
+    "volume": 0.18,
+    "pitch": 2.0
    }
   ]
  },
- "missile": {
-  "subtitle": "Missiles launch",
+ "suit_clank": {
+  "subtitle": "Suit clamps shut",
   "sounds": [
    {
-    "name": "minecraft:entity.firework_rocket.launch",
+    "name": "minecraft:block.piston.contract",
     "type": "event",
-    "volume": 0.7,
-    "pitch": 1.2
+    "volume": 0.3,
+    "pitch": 1.7
    }
   ]
  },
- "boom": {
-  "subtitle": "Missile explodes",
+ "jet": {
+  "subtitle": "Jet thrust",
+  "sounds": [
+   {
+    "name": "minecraft:item.elytra.flying",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 1.0
+   }
+  ]
+ },
+ "fire": {
+  "subtitle": "Thruster fire",
+  "sounds": [
+   {
+    "name": "minecraft:block.fire.ambient",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 1.0
+   }
+  ]
+ },
+ "blast_zap": {
+  "subtitle": "Repulsor whine",
+  "sounds": [
+   {
+    "name": "minecraft:block.beacon.deactivate",
+    "type": "event",
+    "volume": 0.35,
+    "pitch": 2.0
+   }
+  ]
+ },
+ "laser": {
+  "subtitle": "Wrist lasers cut",
+  "sounds": [
+   {
+    "name": "minecraft:block.beacon.power_select",
+    "type": "event",
+    "volume": 0.8,
+    "pitch": 2.0
+   }
+  ]
+ },
+ "laser_cut": {
+  "subtitle": "Laser sizzles",
+  "sounds": [
+   {
+    "name": "minecraft:block.lava.extinguish",
+    "type": "event",
+    "volume": 0.35,
+    "pitch": 1.6
+   }
+  ]
+ },
+ "land_slam": {
+  "subtitle": "Hero landing",
+  "sounds": [
+   {
+    "name": "minecraft:block.anvil.land",
+    "type": "event",
+    "volume": 0.3,
+    "pitch": 0.55
+   }
+  ]
+ },
+ "land_boom": {
+  "subtitle": "Ground shakes",
   "sounds": [
    {
     "name": "minecraft:entity.generic.explode",
     "type": "event",
     "volume": 0.35,
-    "pitch": 1.3
+    "pitch": 0.6
+   }
+  ]
+ },
+ "servo": {
+  "subtitle": "Suit servos",
+  "sounds": [
+   {
+    "name": "minecraft:block.piston.extend",
+    "type": "event",
+    "volume": 0.25,
+    "pitch": 1.6
    }
   ]
  }
