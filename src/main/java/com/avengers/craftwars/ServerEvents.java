@@ -134,6 +134,13 @@ public class ServerEvents {
             event.setCanceled(true);
             return;
         }
+        // Arrows glance off the Iron Man suit (refusing the damage makes the game bounce them)
+        if (event.getEntity() instanceof ServerPlayer player && Power.isIron(player) && Power.suited(player)
+                && event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow) {
+            event.setCanceled(true);
+            IronMan.ricochet(player, arrow);
+            return;
+        }
         if (event.getEntity() instanceof ServerPlayer player) {
             Dodged d = dodges.get(player.getUUID());
             if (d != null && player.level().getGameTime() <= d.until()

@@ -25,11 +25,14 @@ public final class IronClient {
     private static Vec3 velocity = Vec3.ZERO;
     private static boolean wasFlying;
     private static double falling; // highest point since the thrusters went off
+    private static int airTime, cutOut; // ticks flying; ticks left waiting for the thrusters to stop
+    private static final double TOO_LOW = 1.1;
 
     public static void clear() {
         STATES.clear();
         velocity = Vec3.ZERO;
         wasFlying = false;
+        cutOut = 0;
     }
 
     private static State of(Player p) {
@@ -86,7 +89,8 @@ public final class IronClient {
                     float k = (float) Mth.clamp((v.length() - 0.15) / 0.75, 0, 1);
                     lean = lean.scale(1 - k * 0.95).add(dir.scale(k * 0.95)).normalize();
                     if (v.horizontalDistanceSqr() > 0.02) {
-                        p.yBodyRot = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
+                        float heading = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
+                        p.yBodyRot += Mth.wrapDegrees(heading - p.yBodyRot);
                     }
                 } else if (forward <= -0.05) { // lean back to brake
                     lean = lean.subtract(Vec3.directionFromRotation(0, p.getYRot()).scale(0.25)).normalize();
@@ -142,7 +146,9 @@ public final class IronClient {
 
     /** Your own flight. Looking and W flies there; Space and Shift go up and down; Sprint boosts. */
     public static void fly(Minecraft mc, LocalPlayer player) {
-        if (!Power.flying(player) || player.isPassenger() || player.getAbilities().flying) {
+        if (!Power.flying(player)) cutOut = 0;
+        else if (cutOut > 0) cutOut--;
+        if (!Power.flying(player) || cutOut > 0 || player.isPassenger() || player.getAbilities().flying) {
             if (wasFlying) {
                 wasFlying = false;
                 falling = player.getY();
@@ -152,6 +158,7 @@ public final class IronClient {
         }
         if (!wasFlying) { // take off
             wasFlying = true;
+            airTime = 0;
             velocity = new Vec3(0, player.onGround() ? 0.75 : Math.max(0.1, player.getDeltaMovement().y), 0);
         }
         falling = -1.0E9;
@@ -160,6 +167,16 @@ public final class IronClient {
             player.setDeltaMovement(Vec3.ZERO);
             Network.send(new Network.Use(Ability.FLIGHT.ordinal()));
             slam(player);
+            return;
+        }
+        // skimming the floor only glitches, so cut the thrusters (a fast dive carries on into a hero landing)
+        if (++airTime > 15 && velocity.y > -0.45
+                && !player.level().noCollision(player, player.getBoundingBox().expandTowards(0, -TOO_LOW, 0))) {
+            Network.send(new Network.Use(Ability.FLIGHT.ordinal()));
+            cutOut = 20;
+            wasFlying = false;
+            falling = player.getY();
+            player.setDeltaMovement(velocity.x * 0.5, Math.min(0, velocity.y), velocity.z * 0.5);
             return;
         }
         boolean free = mc.screen == null;

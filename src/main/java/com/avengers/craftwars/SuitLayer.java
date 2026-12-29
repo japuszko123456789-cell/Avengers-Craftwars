@@ -271,6 +271,8 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         float t = act == null ? 0 : ClientData.ticks - act.start() + partialTick;
         int type = act == null ? 0 : act.type();
         float lean = IronClient.leanAngle(player, partialTick);
+        // 360 degrees looks like 0, but easing it back to 0 would spin the head right round
+        model.head.yRot = (float) Math.IEEEremainder(model.head.yRot, Math.PI * 2);
 
         if (IronClient.airborne(player)) {
             float fast = IronClient.fast(player, partialTick);

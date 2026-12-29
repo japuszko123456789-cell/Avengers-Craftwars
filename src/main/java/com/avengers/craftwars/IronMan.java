@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -38,7 +39,24 @@ public final class IronMan {
         final Set<UUID> hit = new HashSet<>();
     }
 
+    private record Bounce(AbstractArrow arrow, Vec3 velocity) {}
+
+    private static final List<Bounce> BOUNCES = new ArrayList<>();
+
+    /** A ping, some sparks, and the arrow flips back off the armour. */
+    static void ricochet(ServerPlayer player, AbstractArrow arrow) {
+        Vec3 in = arrow.getDeltaMovement();
+        var random = player.getRandom();
+        Vec3 out = in.scale(-0.3).add((random.nextDouble() - 0.5) * 0.4, 0.25 + random.nextDouble() * 0.15,
+                (random.nextDouble() - 0.5) * 0.4);
+        BOUNCES.add(new Bounce(arrow, out)); // applied after the arrow has finished its own tick
+        player.serverLevel().sendParticles(ParticleTypes.CRIT, arrow.getX(), arrow.getY(), arrow.getZ(), 8,
+                0.05, 0.05, 0.05, 0.25);
+        sound(player, Sounds.RICOCHET.get(), 0.9f + random.nextFloat() * 0.3f);
+    }
+
     public static void reset() {
+        BOUNCES.clear();
         ASSEMBLING.clear();
         BEAMS.clear();
         GRANTED.clear();
@@ -220,6 +238,12 @@ public final class IronMan {
     }
 
     public static void tick(MinecraftServer server) {
+        for (Bounce b : BOUNCES) {
+            if (b.arrow().isRemoved()) continue;
+            b.arrow().setDeltaMovement(b.velocity());
+            b.arrow().hasImpulse = true;
+        }
+        BOUNCES.clear();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             assemble(p);
             beam(p);
