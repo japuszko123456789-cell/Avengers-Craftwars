@@ -29,7 +29,7 @@ public final class IronMan {
     public static final int CUT_FROM = 6, CUT_TO = 26, CUT_LENGTH = 32, LAND_LENGTH = 36, LAND_FROZEN = 26;
     public static final double CUT_REACH = 10;
     public static final int BLAST_LENGTH = 18, BLAST_FIRE = 4;
-    public static final double BOLT_SPEED = 0.2, BOLT_RANGE = 40;
+    public static final double BOLT_SPEED = 2.2, BOLT_RANGE = 40;
 
     private static final Map<UUID, Integer> ASSEMBLING = new HashMap<>(); // ticks since the call
     private static final Map<UUID, Integer> BEAMS = new HashMap<>();
@@ -158,7 +158,7 @@ public final class IronMan {
     }
 
     private static boolean fly(ServerPlayer player) {
-        if (!Power.suited(player)) return false;
+        if (!Power.suited(player) || !Power.flying(player) && player.isInWater()) return false; // no take-off in water
         Power.setFlags(player, Power.flags(player) ^ Power.FLYING);
         Network.sync(player);
         if (Power.flying(player)) sound(player, Sounds.THRUST.get(), 1f);
@@ -355,6 +355,11 @@ public final class IronMan {
             cut(p);
             landing(p);
             armour(p);
+            if (Power.flying(p) && p.isInWater()) { // touching water cuts the thrusters
+                Power.setFlags(p, Power.flags(p) & ~Power.FLYING);
+                Network.sync(p);
+                ground(p);
+            }
             if (Power.flying(p) && p.isAlive()) {
                 if (!p.getAbilities().mayfly) { // or the server kicks you for floating
                     p.getAbilities().mayfly = true;

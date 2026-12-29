@@ -18,13 +18,10 @@ W=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $W; xdotoo
 r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "gamemode creative Dev" "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 5" "item replace entity Dev hotbar.0 with avengerscraftwars:ironman_syringe"
 sleep 3; for i in 1 2 3; do r "kill @e[type=slime]"; sleep 2; done
 click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"; sleep 4
-armor() { r "item replace entity Dev armor.head with diamond_helmet" "item replace entity Dev armor.chest with diamond_chestplate" "item replace entity Dev armor.legs with diamond_leggings" "item replace entity Dev armor.feet with diamond_boots"; }
-armor; sleep 1; r "data get entity Dev Inventory"
-tap r; sleep 0.5; r "data get entity Dev Inventory"; r "execute as @e[type=item] run data get entity @s Item.id"; shot 01_armor_fell; sleep 8
-r "item replace entity Dev armor.chest with elytra"; sleep 0.5; r "data get entity Dev Inventory"
-r "kill @e[type=item]" "tp Dev 0.5 -60 0.5 0 -10"; sleep 1
-xdotool keydown v; sleep 0.25; xdotool keyup v; for i in a b c; do shot 02_fp_$i; done; sleep 7
-tap F5; sleep 1; xdotool keydown v; sleep 0.25; xdotool keyup v; for i in a b c; do shot 03_back_$i; done; sleep 7
-tap F5; sleep 1; xdotool keydown v; sleep 0.25; xdotool keyup v; for i in a b c; do shot 04_front_$i; done
+tap r; sleep 8
+# water: no flying in it, and touching it cuts the thrusters
+r "tp Dev 0.5 -60 0.5 0 0"; tap r; sleep 1; xdotool keydown space; sleep 1; xdotool keyup space; r "data get entity Dev ForgeData.PlayerPersisted"
+r "fill -6 -60 -6 6 -57 6 water"; sleep 3; r "data get entity Dev ForgeData.PlayerPersisted"; shot 01_in_water
+tap r; sleep 2; r "data get entity Dev ForgeData.PlayerPersisted"
 r "stop"; sleep 10
 pkill java; true
