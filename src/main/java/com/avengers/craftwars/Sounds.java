@@ -18,7 +18,8 @@ public final class Sounds {
             THRUST = add("thrust"), BLAST = add("blast"), CHARGE = add("charge"), BEAM = add("beam"),
             SUIT_CLANK = add("suit_clank"), JET = add("jet"), FIRE = add("fire"), BLAST_ZAP = add("blast_zap"),
             LASER = add("laser"), LASER_CUT = add("laser_cut"), LAND_SLAM = add("land_slam"),
-            LAND_BOOM = add("land_boom"), SERVO = add("servo");
+            LAND_BOOM = add("land_boom"), SERVO = add("servo"),
+            RICOCHET = add("ricochet");
 
     private static RegistryObject<SoundEvent> add(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(CraftwarsMod.ID, name)));

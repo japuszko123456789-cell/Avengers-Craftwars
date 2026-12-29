@@ -328,5 +328,16 @@
     "pitch": 1.6
    }
   ]
+ },
+ "ricochet": {
+  "subtitle": "Arrow glances off",
+  "sounds": [
+   {
+    "name": "minecraft:item.shield.block",
+    "type": "event",
+    "volume": 0.6,
+    "pitch": 1.6
+   }
+  ]
  }
 }

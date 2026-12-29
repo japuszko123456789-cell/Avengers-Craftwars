@@ -19,7 +19,15 @@ r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon
 sleep 3; for i in 1 2 3; do r "kill @e[type=slime]"; sleep 2; done
 click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"; sleep 4
 tap r; sleep 8
-r "summon minecraft:husk 2.5 -60 9.5 {NoAI:1b,PersistenceRequired:1b}" "tp Dev 0.5 -60 0.5 -12.5 6"; sleep 3; shot 01_jarvis_lock
-r "kill @e[type=!player]" "time set midnight"; tap r; sleep 3; r "tp Dev 0.5 -52 0.5 0 25"; sleep 2; tap F5; tap F5; sleep 1; shot 02_night_hover_front; tap F5; sleep 1; shot 03_night_first
+r "data get entity Dev Health"
+r "summon minecraft:arrow 0.5 -59 5 {Motion:[0.0d,0.08d,-1.6d]}"; sleep 0.4; shot 01_arrow; sleep 2
+r "summon minecraft:arrow 0.5 -59 5 {Motion:[0.0d,0.08d,-1.6d]}"; sleep 2
+r "data get entity Dev Health"; r "execute as @e[type=arrow] run data get entity @s Pos"; shot 02_arrows_on_floor
+# hovering low switches flight off (flags bit 8 is flying)
+tap r; sleep 3; r "data get entity Dev ForgeData.PlayerPersisted"; r "tp Dev 0.5 -59.6 0.5 0 0"; sleep 2; r "data get entity Dev ForgeData.PlayerPersisted"; r "data get entity Dev Pos"; shot 03_low_cut
+# turn a full circle, fly, then land: the head must stay put
+sleep 2; for i in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- 300 0; sleep 0.1; done; sleep 1
+tap r; sleep 1.5; xdotool keydown w; sleep 0.8; xdotool keyup w; sleep 1
+r "execute as Dev at @s run tp @s ~ -50 ~"; sleep 1.5; tap F5; tap F5; sleep 0.5; tap r; sleep 1.15; shot 04_land_a; shot 05_land_b; shot 06_land_c; shot 07_land_d
 r "stop"; sleep 10
 pkill java; true
