@@ -22,18 +22,9 @@ armor() { r "item replace entity Dev armor.head with diamond_helmet" "item repla
 armor; sleep 1; r "data get entity Dev Inventory"
 tap r; sleep 0.5; r "data get entity Dev Inventory"; r "execute as @e[type=item] run data get entity @s Item.id"; shot 01_armor_fell; sleep 8
 r "item replace entity Dev armor.chest with elytra"; sleep 0.5; r "data get entity Dev Inventory"
-r "kill @e[type=item]" "tp Dev 0.5 -60 0.5 0 3" "summon husk 0.5 -60 14.5 {NoAI:1b}"; sleep 1
-tap v; sleep 3; r "data get entity @e[type=husk,limit=1] Health"
-tap v; sleep 3; r "data get entity @e[type=husk,limit=1] Health"
-r "tp Dev 0.5 -60 0.5 0 -8"; tap F5; tap F5; sleep 1; xdotool keydown v; for i in a b c d e f g h i j; do shot 02_bolt_front_$i; done; xdotool keyup v; tap F5; sleep 1
-# spider-man in armour: poses must carry the armour
-r "kill @e[type=!player]" "gamemode creative Dev" "item replace entity Dev hotbar.0 with avengerscraftwars:empty_syringe"; sleep 1; click 3; sleep 2
-r "item replace entity Dev hotbar.0 with avengerscraftwars:spider_syringe"; sleep 1; click 3; sleep 2
-r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev" "fill -3 -60 4 3 -52 4 stone"; armor; sleep 1
-r "tp Dev 0.5 -60 1.5 0 10"; sleep 1; tap F5; sleep 1; shot 11_spider_stand
-tap g; shot 12_spider_shoot; sleep 2
-r "tp Dev 0.5 -60 3.3 0 -20"; sleep 0.5; xdotool keydown w; xdotool keydown space; sleep 0.9; shot 13_spider_climb_a; r "data get entity Dev Pos"; shot 14_spider_climb_b; xdotool keyup space; xdotool keyup w; sleep 0.5; shot 15_spider_cling
-tap m; sleep 2; shot 16_spider_suit_on; xdotool keydown space; sleep 0.4; xdotool keyup space; sleep 0.5; shot 17_suit_climb
-r "data get entity Dev Inventory"
+r "kill @e[type=item]" "tp Dev 0.5 -60 0.5 0 -10"; sleep 1
+xdotool keydown v; sleep 0.25; xdotool keyup v; for i in a b c; do shot 02_fp_$i; done; sleep 7
+tap F5; sleep 1; xdotool keydown v; sleep 0.25; xdotool keyup v; for i in a b c; do shot 03_back_$i; done; sleep 7
+tap F5; sleep 1; xdotool keydown v; sleep 0.25; xdotool keyup v; for i in a b c; do shot 04_front_$i; done
 r "stop"; sleep 10
 pkill java; true

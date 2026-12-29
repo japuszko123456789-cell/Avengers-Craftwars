@@ -29,7 +29,7 @@ public final class IronMan {
     public static final int CUT_FROM = 6, CUT_TO = 26, CUT_LENGTH = 32, LAND_LENGTH = 36, LAND_FROZEN = 26;
     public static final double CUT_REACH = 10;
     public static final int BLAST_LENGTH = 18, BLAST_FIRE = 4;
-    public static final double BOLT_SPEED = 2.2, BOLT_RANGE = 40;
+    public static final double BOLT_SPEED = 0.2, BOLT_RANGE = 40;
 
     private static final Map<UUID, Integer> ASSEMBLING = new HashMap<>(); // ticks since the call
     private static final Map<UUID, Integer> BEAMS = new HashMap<>();
