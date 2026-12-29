@@ -21,6 +21,8 @@ import java.util.*;
 /** Server side of the abilities. */
 public final class Abilities {
     public static final int ANIM_SHOT = 1, ANIM_COCOON = 2, ANIM_BARRIER = 3, ANIM_DODGE = 4, ANIM_ROLL = 5;
+    public static final int ANIM_BLAST_R = 6, ANIM_BLAST_L = 7, ANIM_SUIT_UP = 8, ANIM_SUIT_DOWN = 9,
+            ANIM_UNIBEAM = 10, ANIM_LAND = 11;
 
     public static final int NEEDED = 7;
     private static final Map<String, Long> READY_AT = new HashMap<>();
@@ -43,9 +45,10 @@ public final class Abilities {
     }
 
     public static void use(ServerPlayer player, int id) {
-        if (!Power.isSpider(player) || player.isSpectator() || !player.isAlive() || Webs.cocooned(player)) return;
-        if (id < 1 || id >= Ability.values().length) return;
+        if (!Power.has(player) || player.isSpectator() || !player.isAlive() || Webs.cocooned(player)) return;
+        if (id < 0 || id >= Ability.values().length) return;
         Ability ability = Ability.values()[id];
+        if (!Arrays.asList(Power.hero(player).loadout(Power.suited(player))).contains(ability)) return;
         String key = player.getUUID() + ":" + id;
         long now = player.server.getTickCount();
         Long ready = READY_AT.get(key);
@@ -57,6 +60,7 @@ public final class Abilities {
             case BARRIER -> barrier(player);
             case SHOT -> volley(player, null, false);
             case COCOON -> cocoon(player);
+            case CALL, FLIGHT, BLASTER, UNIBEAM, MISSILES -> IronMan.use(player, ability);
             default -> false;
         };
         if (used) {
@@ -197,7 +201,7 @@ public final class Abilities {
         return distance < 24 && off <= allowed && p.hasLineOfSight(target);
     }
 
-    private static LivingEntity aim(ServerPlayer player, double range) {
+    static LivingEntity aim(ServerPlayer player, double range) {
         Vec3 start = player.getEyePosition();
         Vec3 end = start.add(player.getLookAngle().scale(range));
         HitResult wall = player.pick(range, 1f, false);

@@ -31,7 +31,18 @@ public final class Hands {
             double step = Math.sin(ClientEvents.climbCycle(p, partial) + (right ? 0 : Math.PI));
             return new Vec3(side * (0.44 - step * 0.04), -0.16 + step * 0.22, -0.78 - Math.max(0, step) * 0.08);
         }
-        if (point == null && !right && ClientData.holdsLead(p)) return new Vec3(-0.36, -0.32, -0.75);
+        if (Power.isIron(p)) {
+            boolean shooting = act != null && act.type() == (right ? Abilities.ANIM_BLAST_R : Abilities.ANIM_BLAST_L);
+            if (shooting) {
+                double back = Math.max(0, 1 - (ClientData.ticks - act.start() + partial) / 5.0) * 0.08;
+                return new Vec3(side * 0.30, -0.20, -0.74 + back);
+            }
+            double fast = IronClient.fast(p, partial);
+            return new Vec3(side * (0.60 + fast * 0.08), -0.42 - fast * 0.06, -0.8);
+        }
+        if (point == null && act == null && right == mainRight(p) && ClientData.holdsLead(p)) {
+            return new Vec3(side * 0.36, -0.32, -0.75);
+        }
         if (point != null) {
             double bob = Math.sin((ClientData.ticks + partial) * 0.22) * 0.02;
             if (!right) return new Vec3(-0.46, -0.34 - bob, -0.72);
@@ -46,6 +57,10 @@ public final class Hands {
             kick = Math.max(0, 1 - phase * 2.5) * 0.14;
         }
         return new Vec3(side * 0.32, -0.26 + kick * 0.4, -0.75 + kick);
+    }
+
+    public static boolean mainRight(Player p) {
+        return p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
     }
 
     public static Vec3 world(Player p, boolean right, float partial) {
@@ -70,6 +85,19 @@ public final class Hands {
             Vector3f local = shoulder.add(0, 0.6, 0).toVector3f();
             Motion.tilt(p, partial).transform(local);
             return middle.add(local.x, local.y, local.z);
+        }
+        if (Power.isIron(p)) {
+            if (IronClient.airborne(p)) {
+                ClientData.Act act = ClientData.act(p);
+                boolean shooting = act != null && act.type() == (right ? Abilities.ANIM_BLAST_R : Abilities.ANIM_BLAST_L);
+                if (!shooting) {
+                    Vector3f local = side.add(0, -0.15, 0).toVector3f();
+                    IronClient.tilt(p, partial).transform(local);
+                    return middle.add(local.x, local.y, local.z);
+                }
+            }
+        } else if (ClientData.holdsLead(p) && right == mainRight(p) && ClientData.act(p) == null) {
+            return middle.add(shoulder).add(forward.scale(0.55)).add(0, -0.43, 0);
         }
         Vec3 point = ClientData.TETHERS.get(p.getUUID());
         Vec3 aim = point != null && right ? point.subtract(middle.add(shoulder)).normalize()

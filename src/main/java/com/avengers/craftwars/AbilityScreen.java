@@ -16,7 +16,16 @@ public class AbilityScreen extends Screen {
     private int selected;
 
     public AbilityScreen() {
-        super(Component.literal("Spider-Man"));
+        super(Component.literal("Abilities"));
+    }
+
+    private Hero hero() {
+        return minecraft != null && minecraft.player != null && Power.has(minecraft.player)
+                ? Power.hero(minecraft.player) : Hero.SPIDERMAN;
+    }
+
+    private Ability[] slots() {
+        return hero().loadout(minecraft.player != null && Power.suited(minecraft.player));
     }
 
     @Override
@@ -47,7 +56,7 @@ public class AbilityScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         int card = cardAt(mx, my);
-        if (card >= 0) {
+        if (card >= 0 && slots()[card] != null) {
             selected = card;
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.4f));
             return true;
@@ -68,7 +77,9 @@ public class AbilityScreen extends Screen {
         int flags = powered ? Power.flags(minecraft.player) : 0;
         boolean suitOff = (flags & Power.SUIT_OFF) != 0;
         mask.active = powered && !suitOff;
-        mask.setMessage(Component.literal((flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
+        boolean iron = hero() == Hero.IRONMAN;
+        mask.setMessage(Component.literal(iron ? (flags & Power.MASK_OFF) != 0 ? "Close face" : "Open face"
+                : (flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
         suit.setMessage(Component.literal(suitOff ? "Suit on" : "Suit off"));
 
         int left = width / 2 - 176, top = height / 2 - 110, bottom = height / 2 + 106;
@@ -77,9 +88,10 @@ public class AbilityScreen extends Screen {
         McGui.panel(g, cx - (int) (176 * open), cy - (int) (110 * open), cx + (int) (176 * open), cy + (int) (110 * open));
         if (time < 0.25f) return;
 
-        g.blit(new net.minecraft.resources.ResourceLocation(CraftwarsMod.ID, "textures/gui/hero_spiderman.png"),
+        g.blit(new net.minecraft.resources.ResourceLocation(CraftwarsMod.ID, "textures/gui/hero_"
+                + (iron ? "ironman" : "spiderman") + ".png"),
                 left + 8, top + 4, 24, 24, 0f, 0f, 45, 45, 45, 45);
-        label(g, "Spider-Man", left + 36, top + 8, 0x303030);
+        label(g, hero().title, left + 36, top + 8, 0x303030);
         label(g, powered ? "Powers active" : "Use the syringe to get powers", left + 36, top + 18,
                 powered ? 0x1B6B22 : 0x707070);
 
@@ -94,14 +106,22 @@ public class AbilityScreen extends Screen {
         }
 
         int over = cardAt(mouseX, mouseY);
-        for (Ability a : Ability.values()) {
-            int i = a.ordinal();
+        Ability[] slots = slots();
+        if (slots[selected] == null) selected = 0;
+        for (int i = 0; i < slots.length; i++) {
+            Ability a = slots[i];
             hover[i] += ((i == over || i == selected ? 1 : 0) - hover[i]) * 0.2f;
             if (time < 0.25f + i * 0.06f) continue;
             float in = ease((time - 0.25f - i * 0.06f) / 0.3f);
             int x = width / 2 - 64 + (int) ((1 - in) * 250) - (int) (hover[i] * 4);
             int y = height / 2 - 84 + i * 34;
-            int cool = ClientData.COOLDOWN[i];
+            if (a == null) {
+                g.fill(x, y, x + 32, y + 32, 0xFF373737);
+                g.fill(x + 34, y, x + 234, y + 30, 0xFF9A9A9A);
+                label(g, "Empty slot", x + 40, y + 11, 0x555555);
+                continue;
+            }
+            int cool = ClientData.COOLDOWN[a.ordinal()];
             Hud.slot(g, x, y, 32, a, cool, false);
             g.fill(x + 34, y, x + 234, y + 30, i == selected || i == over ? 0xFFDBDBDB : 0xFFB4B4B4);
             label(g, a.title, x + 40, y + 5, 0x202020);
@@ -113,9 +133,9 @@ public class AbilityScreen extends Screen {
             g.fill(x + 40, y + 19, x + 40 + fill, y + 24, cool > 0 ? 0xFFE0A030 : 0xFF6BD13C);
             for (int s = x + 50; s < x + 228; s += 10) g.fill(s, y + 19, s + 1, y + 24, 0x60000000);
         }
-        String info = Ability.values()[selected].description;
+        String info = slots[selected].description;
         label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 55, 0x303030);
-        String tip = "Swing: scroll to change web length";
+        String tip = iron ? "Flight: Space up, Shift down" : "Swing: scroll to change web length";
         label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 68, 0x606060);
         super.render(g, mouseX, mouseY, partialTick);
     }

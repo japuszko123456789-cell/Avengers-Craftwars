@@ -26,6 +26,7 @@ public final class WorldRender {
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 
         Ropes.render(pose, buffers, partial);
+        lasers(mc, pose, buffers, partial);
         for (Barrier b : ClientData.barriers) barrier(mc, pose, buffers, b, partial);
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof LivingEntity living && ClientData.cocooned(e) && !ClientData.CARRIED.contains(e.getId())
@@ -47,6 +48,53 @@ public final class WorldRender {
         }
         buffers.endBatch();
         pose.popPose();
+    }
+
+    /** Repulsor shots and the chest laser. */
+    private static void lasers(Minecraft mc, PoseStack pose, MultiBufferSource buffers, float partial) {
+        for (ClientData.Zap zap : ClientData.ZAPS) {
+            if (!(mc.level.getEntity(zap.shooter()) instanceof net.minecraft.world.entity.player.Player p)) continue;
+            float fade = 1 - Math.min(1, (ClientData.ticks - zap.start() + partial) / 4f);
+            Vec3 from = Hands.world(p, zap.right(), partial);
+            var glow = Quads.glow(buffers);
+            Quads.glowBar(pose, glow, from, zap.to(), 0.025, 0.05, 0xF0FDFF, fade, fade);
+            Quads.glowBar(pose, glow, from, zap.to(), 0.07, 0.14, 0x3FA0FF, fade * 0.55f, fade * 0.55f);
+            Quads.glowBar(pose, glow, zap.to().add(0, -0.15, 0), zap.to().add(0, 0.15, 0), 0.3, 0.3, 0xBFEFFF, fade, fade);
+        }
+        for (var p : mc.level.players()) {
+            ClientData.Act act = ClientData.act(p);
+            if (act == null || act.type() != Abilities.ANIM_UNIBEAM) continue;
+            float t = ClientData.ticks - act.start() + partial;
+            Vec3 look = p.getViewVector(partial);
+            Vec3 chest;
+            if (Hands.firstPersonEntity(p)) {
+                var cam = mc.gameRenderer.getMainCamera();
+                Vec3 up = new Vec3(cam.getUpVector().x(), cam.getUpVector().y(), cam.getUpVector().z());
+                chest = cam.getPosition().add(look.scale(0.7)).subtract(up.scale(0.42));
+            } else {
+                org.joml.Vector3f local = new org.joml.Vector3f(0, 0.28f, 0);
+                IronClient.tilt(p, partial).transform(local);
+                Vec3 front = Vec3.directionFromRotation(0, p.yBodyRot).scale(0.17);
+                chest = p.getPosition(partial).add(0, 0.9, 0).add(local.x, local.y, local.z).add(front);
+            }
+            var glow = Quads.glow(buffers);
+            if (t < IronMan.BEAM_FROM) { // gathering light
+                float k = t / IronMan.BEAM_FROM;
+                double size = 0.04 + k * (Hands.firstPersonEntity(p) ? 0.07 : 0.22);
+                Quads.glowBar(pose, glow, chest, chest.add(look.scale(0.05)), size, size, 0xE8FBFF, 0.95f, 0.95f);
+                Quads.glowBar(pose, glow, chest, chest.add(look.scale(0.03)), size * 1.9, size * 1.9, 0x3FA0FF,
+                        0.4f * k, 0.4f * k);
+            } else if (t < IronMan.BEAM_TO) {
+                Vec3 eye = p.getEyePosition(partial);
+                var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, eye.add(look.scale(40)),
+                        net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                Vec3 end = hit.getLocation();
+                double pulse = 1 + Math.sin(t * 2.4) * 0.12;
+                Quads.glowBar(pose, glow, chest, end, 0.1 * pulse, 0.22 * pulse, 0xF4FEFF, 1f, 1f);
+                Quads.glowBar(pose, glow, chest, end, 0.22 * pulse, 0.5 * pulse, 0x3FA0FF, 0.5f, 0.5f);
+            }
+        }
     }
 
     /** How much web the creature has: above its head like a name tag, a bit to the right. */

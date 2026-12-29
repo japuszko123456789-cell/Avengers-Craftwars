@@ -8,7 +8,8 @@ import net.minecraft.resources.ResourceLocation;
  * Only ever add new heroes at the end, because players save the number.
  */
 public enum Hero {
-    SPIDERMAN("Spider-Man", "spiderman", Ability.values());
+    SPIDERMAN("Spider-Man", "spiderman", new Ability[]{Ability.SWING, Ability.BARRIER, Ability.SHOT, Ability.COCOON}),
+    IRONMAN("Iron Man", "ironman", new Ability[]{Ability.FLIGHT, Ability.BLASTER, Ability.UNIBEAM, Ability.MISSILES});
 
     public final String title;
     public final ResourceLocation suit;
@@ -18,5 +19,10 @@ public enum Hero {
         this.title = title;
         this.suit = new ResourceLocation(CraftwarsMod.ID, "textures/entity/" + skin + ".png");
         this.abilities = abilities;
+    }
+
+    /** The four slots as they are right now; null is an empty slot. */
+    public Ability[] loadout(boolean suited) {
+        return this == IRONMAN && !suited ? new Ability[]{Ability.CALL, null, null, null} : abilities;
     }
 }
