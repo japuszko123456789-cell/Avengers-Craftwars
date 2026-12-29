@@ -19,19 +19,21 @@ r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon
 sleep 3; for i in 1 2 3; do r "kill @e[type=slime]"; sleep 2; done
 r "kill @e[type=!player]" "item replace entity Dev hotbar.0 with minecraft:air"; r "craftwars list"
 tap k; sleep 1.5; shot 01_select; tap Escape; sleep 0.5
-r "craftwars character avengerscraftwars:training_golem" "gamemode survival Dev" "tp Dev 0.5 -60 0.5 0 8"; sleep 2; r "data get entity Dev Health"
+r "execute as Dev run craftwars character avengerscraftwars:training_golem" "gamemode survival Dev" "tp Dev 0.5 -60 0.5 0 8"; sleep 2; r "data get entity Dev Health"
 tap F5; sleep 1; shot 02_player_back; tap F5; sleep 0.8; shot 03_player_front; tap F5; sleep 0.5
-r "summon husk 0.5 -60 3 {NoAI:1b}"; sleep 1; tap F5; tap r; sleep 0.3; shot 04_punch; sleep 1.5; r "data get entity @e[type=husk,limit=1] Health"
+r "summon husk 0.5 -60 3 {NoAI:1b}"; sleep 1; sleep 0.3; tap r; sleep 0.3; shot 04_punch; sleep 1.5; r "data get entity @e[type=husk,limit=1] Health"
 tap v; sleep 0.9; shot 05_slam; sleep 2; r "data get entity @e[type=husk,limit=1] Health"
 tap g; sleep 1.0; shot 06_sigils; sleep 3; tap z; sleep 1.5; shot 07_drones; r "execute as @e[type=avengerscraftwars:character] run data get entity @s Character"
-r "craftwars character none"; sleep 1; r "data get entity Dev Health"; r "data get entity Dev Inventory"; r "data get entity Dev Attributes"
+r "execute as Dev run craftwars character none"; sleep 1; r "data get entity Dev Health"; r "data get entity Dev Inventory"; r "data get entity Dev Attributes"
 r "kill @e[type=!player]"; tap F5; tap F5; sleep 1
 r "tp Dev 0.5 -60 0.5 0 -5" "effect give Dev minecraft:resistance 600 3 true" "effect give Dev minecraft:regeneration 600 3 true"
 r "execute as Dev at @s run craftwars boss avengerscraftwars:training_golem duel"; sleep 2; shot 08_boss_a; sleep 1.5; shot 09_boss_b
 r "data get entity @e[type=avengerscraftwars:character,limit=1] Health"; sleep 2; shot 10_boss_c; sleep 3; shot 11_boss_d
 r "data merge entity @e[type=avengerscraftwars:character,limit=1] {Health:100f}"; sleep 1.5; shot 12_phase; sleep 4; shot 13_fight
 r "data merge entity @e[type=avengerscraftwars:character,limit=1] {Health:40f}"; sleep 3; shot 14_phase3; sleep 4; shot 15_fight
-r "data get entity Dev Health"; r "kill @e[type=avengerscraftwars:character,limit=1,sort=nearest]"; sleep 1; shot 16_death; sleep 3
-r "craftwars boss avengerscraftwars:training_golem raid"; r "craftwars boss clear"
+r "data get entity Dev Health"; r "kill @e[type=avengerscraftwars:character]"; sleep 3; r "kill @e[type=!player]"
+# a still boss to look at: its standing pose, a move and its death
+r "tp Dev 0.5 -60 0.5 0 5"; r "execute as Dev at @s run craftwars boss avengerscraftwars:training_golem duel"; r "data merge entity @e[type=avengerscraftwars:character,limit=1] {NoAI:1b}"; sleep 2; shot 16_still
+r "kill @e[type=avengerscraftwars:character]"; sleep 0.6; shot 17_death_a; sleep 0.8; shot 18_death_b
 r "stop"; sleep 10
 pkill java; true
