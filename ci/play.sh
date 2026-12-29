@@ -21,7 +21,7 @@ click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air" "gamem
 tap r; sleep 8
 # water: no flying in it, and touching it cuts the thrusters
 r "tp Dev 0.5 -60 0.5 0 0"; tap r; sleep 1; xdotool keydown space; sleep 1; xdotool keyup space; r "data get entity Dev ForgeData.PlayerPersisted"
-r "fill -6 -60 -6 6 -57 6 water"; sleep 3; r "data get entity Dev ForgeData.PlayerPersisted"; shot 01_in_water
-tap r; sleep 2; r "data get entity Dev ForgeData.PlayerPersisted"
+r "fill -6 -60 -6 6 -55 6 water" "tp Dev 0.5 -58 0.5 0 0"; sleep 2; r "data get entity Dev ForgeData.PlayerPersisted"; shot 01_in_water
+tap r; sleep 2; r "data get entity Dev ForgeData.PlayerPersisted"; r "data get entity Dev Pos"
 r "stop"; sleep 10
 pkill java; true
