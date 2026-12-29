@@ -25,11 +25,12 @@ public class SyringeItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (player instanceof ServerPlayer server) {
-            String refuse = empty ? (Power.has(server) ? null : "There are no powers to remove")
+            String refuse = empty ? (Power.has(server) || com.avengers.craftwars.roster.Playable.selected(server) != null ? null : "There are no powers to remove")
                     : (Power.has(server) && Power.hero(server) == hero ? "You already have " + hero.title + " powers" : null);
             if (refuse != null) {
                 server.displayClientMessage(Component.literal(refuse), true);
             } else {
+                com.avengers.craftwars.roster.Playable.clear(server); // and stop being a roster character
                 ServerEvents.powerless(server); // drop whatever the old power was doing
                 Power.setFlags(server, empty ? 0 : Power.POWERED | Power.SUIT_OFF | hero.ordinal() << 8); // suit starts off
                 Network.sync(server);

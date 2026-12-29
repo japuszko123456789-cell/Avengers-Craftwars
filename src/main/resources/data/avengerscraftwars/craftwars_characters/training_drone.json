@@ -1,0 +1,13 @@
+{
+ "name": "Training Drone",
+ "faction": "villain",
+ "selectable": false,
+ "model": "avengerscraftwars:training_golem",
+ "texture": "avengerscraftwars:textures/roster/training_drone.png",
+ "scale": 0.65,
+ "width": 0.6,
+ "height": 1.95,
+ "health": 14,
+ "speed": 1.1,
+ "abilities": []
+}
