@@ -18,21 +18,8 @@ W=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $W; xdotoo
 r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "gamemode creative Dev" "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 5" "item replace entity Dev hotbar.0 with avengerscraftwars:ironman_syringe"
 sleep 3; for i in 1 2 3; do r "kill @e[type=slime]"; sleep 2; done
 click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"; sleep 4
-tap F5; tap F5; sleep 1
-tap r; sleep 0.35; shot 01_call_a; shot 02_call_b; shot 03_call_c; sleep 0.6; shot 04_call_d; sleep 0.5; shot 05_call_e; sleep 4; shot 06_suited
-r "attribute Dev minecraft:generic.armor get" "attribute Dev minecraft:generic.armor_toughness get"
-tap n; sleep 1; shot 07_open_helmet; tap n; sleep 1; tap F5
-r "summon minecraft:husk 2.5 -60 9.5 {NoAI:1b,PersistenceRequired:1b}"; sleep 2; shot 08_jarvis; r "tp Dev 0.5 -60 0.5 12 8"; sleep 1; shot 09_jarvis_lock
-# chest laser while looking at the floor
-r "tp Dev 0.5 -60 0.5 0 55"; sleep 1; tap g; sleep 0.25; shot 10_beam_start; sleep 0.9; shot 11_beam_fp; r "data get entity Dev Rotation"; sleep 3
-# wrist lasers with husks on every side
-r "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 15" "summon minecraft:husk 0.5 -60 6.5 {NoAI:1b,PersistenceRequired:1b}" "summon minecraft:husk 0.5 -60 -5.5 {NoAI:1b,PersistenceRequired:1b}" "summon minecraft:husk 6.5 -60 0.5 {NoAI:1b,PersistenceRequired:1b}" "summon minecraft:husk -5.5 -60 0.5 {NoAI:1b,PersistenceRequired:1b}"
-sleep 16; tap F5; tap z; sleep 0.45; shot 12_lasers_a; shot 13_lasers_b; sleep 2; r "execute as @e[type=husk] run data get entity @s Health"; tap F5; tap F5
-r "kill @e[type=!player]" "time set midnight"; sleep 3
-# flight, at night
-tap r; sleep 2.5; shot 14_fp_flying; tap F5; sleep 1; shot 15_hover_back; tap F5; sleep 1; shot 16_hover_front; tap F5
-r "tp Dev 0.5 -48 0.5 0 8"; sleep 1; tap F5; xdotool keydown Control_L; xdotool keydown w; sleep 1.5; shot 17_fast_back; sleep 0.5; shot 18_fast_back_b; xdotool keyup w; xdotool keyup Control_L; tap F5
-sleep 0.3; xdotool keydown Control_L; xdotool keydown w; sleep 1.5; shot 19_fast_front; xdotool keyup w; xdotool keyup Control_L; sleep 2; tap F5
-r "time set noon" "tp Dev 0.5 -46 0.5 0 15"; sleep 2; tap F5; tap F5; sleep 1; tap r; sleep 1.05; shot 20_land_a; shot 21_land_b; sleep 0.5; shot 22_land_c; sleep 2; r "data get entity Dev Pos"; tap F5
+tap r; sleep 8
+r "summon minecraft:husk 2.5 -60 9.5 {NoAI:1b,PersistenceRequired:1b}" "tp Dev 0.5 -60 0.5 -12.5 6"; sleep 3; shot 01_jarvis_lock
+r "kill @e[type=!player]" "time set midnight"; tap r; sleep 3; r "tp Dev 0.5 -52 0.5 0 25"; sleep 2; tap F5; tap F5; sleep 1; shot 02_night_hover_front; tap F5; sleep 1; shot 03_night_first
 r "stop"; sleep 10
 pkill java; true

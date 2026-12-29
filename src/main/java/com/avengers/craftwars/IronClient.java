@@ -134,8 +134,8 @@ public final class IronClient {
                         x, p.getY() + 0.1, z, Math.cos(a) * 3, 4 + random.nextDouble() * 3, Math.sin(a) * 3);
             }
             if (i % 2 == 0) {
-                p.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, p.getY() + 0.1, z,
-                        Math.cos(a) * 0.09, 0.005, Math.sin(a) * 0.09);
+                p.level().addParticle(ParticleTypes.POOF, x, p.getY() + 0.1, z,
+                        Math.cos(a) * 0.14, 0.01, Math.sin(a) * 0.14);
             }
         }
     }
