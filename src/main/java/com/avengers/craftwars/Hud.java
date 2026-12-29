@@ -107,7 +107,7 @@ public class Hud implements IGuiOverlay {
 
         ring(g, font, width, height);
         float[] pieces = iron ? IronClient.pieces(mc.player, partialTick) : null;
-        if (pieces != null && !suited) {
+        if (pieces != null && !suited && ClientData.act(mc.player).type() == Abilities.ANIM_SUIT_UP) {
             int on = 0;
             for (float p : pieces) if (p >= 1) on++;
             String text = "Suit assembling " + on + "/6";

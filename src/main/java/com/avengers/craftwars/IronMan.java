@@ -238,7 +238,7 @@ public final class IronMan {
         boolean reached = m.target != null && m.target.isAlive() && m.age > 5
                 && m.target.getBoundingBox().inflate(0.6).clip(m.at, next).isPresent();
         Vec3 to = blocked ? hit.getLocation() : next;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 3 && m.age > 3; i++) {
             Vec3 p = m.at.lerp(to, i / 3.0);
             m.level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y, p.z, 1, 0, 0, 0, 0);
             if (i == 0) m.level.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0);

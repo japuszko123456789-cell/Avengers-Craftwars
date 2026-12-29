@@ -656,14 +656,14 @@ public final class ClientEvents {
             if (!shooting && !flying) continue;
             Vec3 hand = Hands.view(player, right, partial);
             armAt(player, right, hand, Vec3.ZERO, suitTexture(player), pose, buffers, light);
-            if (shooting) {
+            if (shooting && ClientData.ticks - act.start() < 4) {
                 Vec3 muzzle = hand.add(0, 0.05, -0.08);
                 VertexConsumer glow = Quads.glow(buffers);
                 pose.pushPose();
                 pose.setIdentity();
-                Quads.glowBar(pose, glow, muzzle, muzzle.add(0, 0, -0.06), 0.11, 0.11, 0xBFEFFF, 0.9f, 0.5f);
+                Quads.glowBar(pose, glow, muzzle, muzzle.add(0, 0, -0.04), 0.06, 0.03, 0xF0FDFF, 1f, 0.6f);
                 pose.popPose();
-            } else {
+            } else if (flying) {
                 double flicker = Math.sin((ClientData.ticks + partial) * 2.1 + i * 2) * 0.03;
                 handFlame(pose, buffers, hand.add(0, -0.06, 0), new Vec3(0, -1, 0.15).normalize(),
                         0.3 + IronClient.fast(player, partial) * 0.25 + flicker);
