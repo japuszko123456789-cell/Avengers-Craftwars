@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "8", "8"::equals, "8"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "9", "9"::equals, "9"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -36,6 +36,7 @@ public final class Network {
     public record Dodge(Vec3 push) {}
     public record Tether(UUID player, boolean on, Vec3 point) {}
     public record Wrap(int entity, int hits) {}
+    public record Blast(int shooter, Vec3 to, boolean rightHand) {}
     // client to server
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
@@ -121,6 +122,8 @@ public final class Network {
             else if (p.level().getEntity(m.entity()) instanceof net.minecraft.world.entity.Mob mob) Webs.toggleLead(p, mob);
         });
 
+        toClient(Blast.class, (m, b) -> { b.writeVarInt(m.shooter()); vec(b, m.to()); b.writeBoolean(m.rightHand()); },
+                b -> new Blast(b.readVarInt(), vec(b), b.readBoolean()), m -> ClientData.blast(m));
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));
         toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },
@@ -134,12 +137,22 @@ public final class Network {
                             SoundSource.PLAYERS, 0.8f, 0.9f + p.getRandom().nextFloat() * 0.3f);
                 });
         toServer(Roll.class, (m, b) -> {}, b -> new Roll(), (p, m) -> {
+            if (Power.isIron(p) && Power.suited(p)) { // superhero landing
+                around(p, new Anim(p.getId(), Abilities.ANIM_LAND, 18));
+                p.level().playSound(null, p.blockPosition(), Sounds.ROLL.get(), SoundSource.PLAYERS, 1f, 0.6f);
+                return;
+            }
             if (!Power.isSpider(p)) return;
             around(p, new Anim(p.getId(), Abilities.ANIM_ROLL, 12));
             p.level().playSound(p, p.blockPosition(), Sounds.ROLL.get(), SoundSource.PLAYERS, 1f, 1f);
         });
         toServer(Toggle.class, (m, b) -> b.writeVarInt(m.flag()), b -> new Toggle(b.readVarInt()), (p, m) -> {
-            if (Power.isSpider(p) && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
+            if (Power.isIron(p) && m.flag() == Power.SUIT_OFF) {
+                IronMan.toggleSuit(p);
+                return;
+            }
+            if ((Power.isSpider(p) || Power.isIron(p) && Power.suited(p))
+                    && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
                 Power.setFlags(p, Power.flags(p) ^ m.flag());
                 sync(p);
                 boolean on = (Power.flags(p) & m.flag()) == 0;

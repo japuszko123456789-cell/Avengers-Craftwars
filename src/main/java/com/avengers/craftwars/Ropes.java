@@ -160,14 +160,15 @@ public final class Ropes {
             Entity mob = level.getEntity(lead.getKey());
             Player p = level.getPlayerByUUID(lead.getValue());
             if (mob == null || p == null) continue;
-            Vec3 hand = Hands.world(p, false, 1f);
+            boolean main = Hands.mainRight(p);
+            Vec3 hand = Hands.world(p, main, 1f);
             Vec3 knot = mob.position().add(0, mob.getBbHeight() * 0.65, 0);
             Rope r = LEADS.get(lead.getKey());
             if (r == null) {
                 r = new Rope(hand, knot, 14);
                 whip(r, 0.12);
                 r.holder = p.getId();
-                r.right = false;
+                r.right = main;
                 r.pinEnd = true;
                 LEADS.put(lead.getKey(), r);
             }

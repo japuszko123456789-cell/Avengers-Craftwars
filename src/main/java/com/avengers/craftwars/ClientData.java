@@ -26,6 +26,13 @@ public final class ClientData {
     /** creatures that were picked up: no more floor webs */
     public static final java.util.Set<Integer> CARRIED = new java.util.HashSet<>();
 
+    public record Zap(int shooter, Vec3 to, boolean right, int start) {}
+    public static final List<Zap> ZAPS = new ArrayList<>();
+
+    static void blast(Network.Blast m) {
+        ZAPS.add(new Zap(m.shooter(), m.to(), m.rightHand(), ticks));
+    }
+
     public static boolean holdsLead(Player p) {
         return LEASHED.containsValue(p.getUUID());
     }
@@ -52,6 +59,8 @@ public final class ClientData {
         myBarriers = 0;
         LEASHED.clear();
         CARRIED.clear();
+        ZAPS.clear();
+        IronClient.clear();
         PUNCHED.clear();
         Arrays.fill(COOLDOWN, 0);
         senseTicks = 0;

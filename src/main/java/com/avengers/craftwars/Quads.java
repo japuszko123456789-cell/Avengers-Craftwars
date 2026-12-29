@@ -122,6 +122,45 @@ public final class Quads {
         quad(pose, out, cb[0], cb[1], cb[2], cb[3], 0, 0, u, u, light, 200);
     }
 
+    private static final RenderType GLOW = RenderType.entityTranslucentEmissive(
+            new ResourceLocation(CraftwarsMod.ID, "textures/white.png"));
+
+    public static VertexConsumer glow(MultiBufferSource buffers) {
+        return buffers.getBuffer(GLOW);
+    }
+
+    private static void glowPoint(PoseStack pose, VertexConsumer out, Vec3 p, int rgb, float alpha) {
+        out.vertex(pose.last().pose(), (float) p.x, (float) p.y, (float) p.z)
+                .color(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, (int) (alpha * 255))
+                .uv(0.5f, 0.5f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(FULL)
+                .normal(pose.last().normal(), 0, 1, 0).endVertex();
+    }
+
+    /** A glowing square bar that can taper and fade: the flames and lasers are made of these. */
+    public static void glowBar(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 b, double widthA, double widthB,
+                               int rgb, float alphaA, float alphaB) {
+        Vec3 dir = b.subtract(a);
+        if (dir.lengthSqr() < 1.0E-8) return;
+        Vec3 unit = dir.normalize();
+        Vec3 ref = Math.abs(unit.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 s = unit.cross(ref).normalize();
+        Vec3 t = unit.cross(s).normalize();
+        Vec3[] ring = {s.add(t), t.subtract(s), s.add(t).scale(-1), s.subtract(t)};
+        for (int i = 0; i < 4; i++) {
+            Vec3 p = ring[i].scale(0.5), q = ring[(i + 1) % 4].scale(0.5);
+            glowPoint(pose, out, a.add(p.scale(widthA)), rgb, alphaA);
+            glowPoint(pose, out, a.add(q.scale(widthA)), rgb, alphaA);
+            glowPoint(pose, out, b.add(q.scale(widthB)), rgb, alphaB);
+            glowPoint(pose, out, b.add(p.scale(widthB)), rgb, alphaB);
+        }
+    }
+
+    /** A blue thruster flame from a towards b: bright core, soft outside. */
+    public static void flame(PoseStack pose, VertexConsumer out, Vec3 a, Vec3 dir, double length, double width) {
+        glowBar(pose, out, a, a.add(dir.scale(length * 0.55)), width * 0.55, 0.01, 0xE8FBFF, 1f, 0.7f);
+        glowBar(pose, out, a, a.add(dir.scale(length)), width, 0.015, 0x2F8CFF, 0.8f, 0.15f);
+    }
+
     /** A little cube, used for knots and blobs. */
     public static void cube(PoseStack pose, VertexConsumer out, Vec3 at, double size, int light) {
         beam(pose, out, at.add(0, -size / 2, 0), at.add(0, size / 2, 0), size, light);

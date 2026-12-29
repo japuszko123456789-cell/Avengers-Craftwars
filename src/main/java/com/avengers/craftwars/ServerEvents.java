@@ -33,6 +33,15 @@ public class ServerEvents {
         }
     }
 
+    /** Stops everything the current power is doing, before it is swapped or removed. */
+    static void powerless(ServerPlayer player) {
+        if (SWINGING.remove(player.getUUID())) {
+            Network.around(player, new Network.Swing(player.getUUID(), false, Vec3.ZERO));
+        }
+        Webs.releaseAll(player);
+        IronMan.stop(player);
+    }
+
     /** Your hands are on the web: no items while swinging (either side of the game). */
     private static boolean busy(Player player) {
         return player.level().isClientSide() ? ClientData.SWINGS.containsKey(player.getUUID())
@@ -74,6 +83,7 @@ public class ServerEvents {
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Abilities.tick();
+        IronMan.tick(event.getServer());
         Webs.tick(event.getServer());
         for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) sense(p);
     }
@@ -141,6 +151,7 @@ public class ServerEvents {
     @SubscribeEvent
     public void onStopped(ServerStoppedEvent event) {
         Abilities.reset();
+        IronMan.reset();
         Webs.reset();
         dodges.clear();
         SWINGING.clear();
@@ -154,11 +165,15 @@ public class ServerEvents {
     }
 
     @SubscribeEvent
-    public void onLogin(PlayerEvent.PlayerLoggedInEvent event) { refresh(event.getEntity()); }
+    public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) IronMan.stop(p);
+        refresh(event.getEntity());
+    }
 
     @SubscribeEvent
     public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         SWINGING.remove(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer p) IronMan.stop(p);
         refresh(event.getEntity());
     }
 
@@ -182,6 +197,7 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onFall(LivingFallEvent event) {
-        if (event.getEntity() instanceof Player player && Power.isSpider(player)) event.setCanceled(true);
+        if (event.getEntity() instanceof Player player && (Power.isSpider(player)
+                || Power.isIron(player) && Power.suited(player))) event.setCanceled(true);
     }
 }

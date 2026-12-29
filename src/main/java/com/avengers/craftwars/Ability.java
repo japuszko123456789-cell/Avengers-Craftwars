@@ -4,7 +4,12 @@ public enum Ability {
     SWING("Web Swing", "swing", "Swing from ceilings and high walls.", 6),
     BARRIER("Web Barrier", "barrier", "Two blocks: wall. Sneak: zip.", 30),
     SHOT("Web Burst", "shot", "Four quick webs that hurt and slow.", 50),
-    COCOON("Web Cocoon", "cocoon", "10 webs: land 7 to cocoon. Golem size max.", 1200);
+    COCOON("Web Cocoon", "cocoon", "10 webs: land 7 to cocoon. Golem size max.", 1200),
+    CALL("Call Suit", "call", "The suit flies in and locks on, piece by piece.", 100),
+    FLIGHT("Flight", "flight", "Fly where you look. Sprint to boost.", 10),
+    BLASTER("Repulsors", "blaster", "Hold for rapid hand blasts.", 5),
+    UNIBEAM("Unibeam", "unibeam", "Charge up, then a laser from the chest.", 300),
+    MISSILES("Micro Missiles", "missiles", "Six homing shoulder missiles.", 200);
 
     public final String title, icon, description;
     public final int cooldown; // ticks, 20 = 1 second

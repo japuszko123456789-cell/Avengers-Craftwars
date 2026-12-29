@@ -30,7 +30,8 @@ public class Hud implements IGuiOverlay {
         Font font = mc.font;
         leadPrompt(g, font, width, height);
         Hero hero = Power.hero(mc.player);
-        int barWidth = FACE + 4 + hero.abilities.length * STEP - (STEP - SLOT);
+        Ability[] slots = hero.loadout(Power.suited(mc.player));
+        int barWidth = FACE + 4 + slots.length * STEP - (STEP - SLOT);
         int left0 = width - barWidth - 4;
         // on narrow screens sit above the hotbar and hearts
         int slotY = height - SLOT - 3 - (width / 2 + 95 > left0 ? 62 : 0);
@@ -47,7 +48,13 @@ public class Hud implements IGuiOverlay {
         g.blit(face, left0 + 2, faceY + 2, FACE - 4, FACE - 4, 0f, 0f, 45, 45, 45, 45);
 
         int x = left0 + FACE + 4;
-        for (Ability a : hero.abilities) {
+        for (int slot = 0; slot < slots.length; slot++) {
+            Ability a = slots[slot];
+            if (a == null) { // nothing in this slot yet
+                box(g, x, slotY, SLOT, 0xFF555555);
+                x += STEP;
+                continue;
+            }
             int i = a.ordinal();
             int left = ClientData.COOLDOWN[i];
             if (left > 0 && !cooling[i]) {
@@ -60,7 +67,8 @@ public class Hud implements IGuiOverlay {
             float ready = Math.max(0, 1 - (time - readyAt[i]) / 8f);
             float press = Math.max(0, 1 - (time - usedAt[i]) / 5f);
             boolean active = a == Ability.SWING && ClientData.SWINGS.containsKey(mc.player.getUUID())
-                    || a == Ability.BARRIER && ClientData.TETHERS.containsKey(mc.player.getUUID());
+                    || a == Ability.BARRIER && ClientData.TETHERS.containsKey(mc.player.getUUID())
+                    || a == Ability.FLIGHT && Power.flying(mc.player);
 
             g.pose().pushPose();
             g.pose().translate(x + SLOT / 2f, slotY + SLOT / 2f - (active ? 2 : 0), 0);
@@ -74,7 +82,7 @@ public class Hud implements IGuiOverlay {
                 String text = left >= 100 ? String.valueOf(left / 20) : String.format("%.1f", left / 20f);
                 g.drawCenteredString(font, text, SLOT / 2, SLOT / 2 - 4, 0xFFFFFF);
             }
-            keyCap(g, font, name(ClientSetup.KEYS[i]));
+            keyCap(g, font, name(ClientSetup.KEYS[slot]));
             if (a == Ability.BARRIER) {
                 small(g, font, String.valueOf(ClientData.myBarriers), SLOT - 6, SLOT - 8, 0xFFFF55);
             }
@@ -84,8 +92,12 @@ public class Hud implements IGuiOverlay {
 
         // guide panel above the slots: mask on top, suit underneath
         boolean suited = Power.suited(mc.player);
-        String suit = "[" + name(ClientSetup.SUIT) + "] " + (suited ? "Take off suit" : "Put on suit");
-        String mask = "[" + name(ClientSetup.MASK) + "] " + (Power.masked(mc.player) ? "Take off mask" : "Put on mask");
+        boolean iron = hero == Hero.IRONMAN;
+        String suit = "[" + name(ClientSetup.SUIT) + "] " + (iron ? suited ? "Send suit away" : "Call suit"
+                : suited ? "Take off suit" : "Put on suit");
+        String mask = "[" + name(ClientSetup.MASK) + "] " + (iron
+                ? Power.masked(mc.player) ? "Open faceplate" : "Close faceplate"
+                : Power.masked(mc.player) ? "Take off mask" : "Put on mask");
         int bottom = slotY - 5, top = bottom - (suited ? 21 : 12);
         g.fill(left0, top - 1, width - 4, bottom + 1, 0xE02A0E4A);
         g.fill(left0 + 1, top, width - 5, bottom, 0xD8100818);
@@ -94,6 +106,17 @@ public class Hud implements IGuiOverlay {
         g.pose().popPose();
 
         ring(g, font, width, height);
+        float[] pieces = iron ? IronClient.pieces(mc.player, partialTick) : null;
+        if (pieces != null && !suited) {
+            int on = 0;
+            for (float p : pieces) if (p >= 1) on++;
+            String text = "Suit assembling " + on + "/6";
+            g.drawCenteredString(font, text, width / 2, height / 2 + 30, 0x9FE0FF);
+            for (int i = 0; i < 6; i++) {
+                g.fill(width / 2 - 36 + i * 12, height / 2 + 42, width / 2 - 26 + i * 12, height / 2 + 45,
+                        pieces[i] >= 1 ? 0xFF6FD0FF : 0xFF33414C);
+            }
+        }
     }
 
     private static void small(GuiGraphics g, Font font, String text, float x, float y, int colour) {

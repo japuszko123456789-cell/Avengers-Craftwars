@@ -8,7 +8,7 @@ import net.minecraft.world.entity.player.Player;
 /** Spider power, mask and suit state. Saved with the player and kept after death. */
 public final class Power {
     private static final String KEY = "avengerscraftwars_flags";
-    public static final int POWERED = 1, MASK_OFF = 2, SUIT_OFF = 4;
+    public static final int POWERED = 1, MASK_OFF = 2, SUIT_OFF = 4, FLYING = 8, SUMMONING = 16;
 
     public static int flags(Player player) {
         return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getInt(KEY);
@@ -29,6 +29,8 @@ public final class Power {
     }
 
     public static boolean isSpider(Player player) { return has(player) && hero(player) == Hero.SPIDERMAN; }
+    public static boolean isIron(Player player) { return has(player) && hero(player) == Hero.IRONMAN; }
+    public static boolean flying(Player player) { return isIron(player) && (flags(player) & FLYING) != 0; }
     public static boolean suited(Player player) { return has(player) && (flags(player) & SUIT_OFF) == 0; }
     public static boolean masked(Player player) { return suited(player) && (flags(player) & MASK_OFF) == 0; }
 
