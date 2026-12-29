@@ -187,10 +187,10 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         double[] x = {-0.0625, 0.0625, 0, 0}, y = {0.62, 0.62, 0.74, 0.74};
         for (int i = 0; i < 4; i++) {
             boolean hand = i < 2;
-            double length = hand ? 0.45 + fast * 0.35 : 0.75 + fast * 0.85;
+            double length = hand ? 0.6 + fast * 0.3 : 0.9 + fast * 0.75;
             pose.pushPose();
             limbs[i].translateAndRotate(pose);
-            Quads.fire(pose, buffers, new Vec3(x[i], y[i], 0), new Vec3(0, 1, 0), length, hand ? 0.14 : 0.19,
+            Quads.fire(pose, buffers, new Vec3(x[i], y[i], 0), new Vec3(0, 1, 0), length, hand ? 0.17 : 0.23,
                     age + i * 2.3f);
             pose.popPose();
         }
