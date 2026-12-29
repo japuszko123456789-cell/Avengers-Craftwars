@@ -8,6 +8,10 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -24,6 +28,8 @@ public final class IronMan {
     public static final int DONE = 106, BEAM_FROM = 18, BEAM_TO = 48;
     public static final int CUT_FROM = 6, CUT_TO = 26, CUT_LENGTH = 32, LAND_LENGTH = 36, LAND_FROZEN = 26;
     public static final double CUT_REACH = 10;
+    public static final int BLAST_LENGTH = 18, BLAST_FIRE = 4;
+    public static final double BOLT_SPEED = 2.2, BOLT_RANGE = 40;
 
     private static final Map<UUID, Integer> ASSEMBLING = new HashMap<>(); // ticks since the call
     private static final Map<UUID, Integer> BEAMS = new HashMap<>();
@@ -32,6 +38,37 @@ public final class IronMan {
     private static final Map<UUID, Integer> LANDINGS = new HashMap<>();
     private static final UUID ARMOR = UUID.fromString("6f1e3a50-6f0d-4a8e-9d3b-2a4c1f7b9e11");
     private static final UUID TOUGHNESS = UUID.fromString("6f1e3a50-6f0d-4a8e-9d3b-2a4c1f7b9e12");
+
+    private static final class Aim {
+        final boolean right;
+        int age;
+
+        Aim(boolean right) {
+            this.right = right;
+        }
+    }
+
+    private static final class Bolt {
+        final int id;
+        final UUID owner;
+        final ServerLevel level;
+        final Vec3 dir;
+        Vec3 at;
+        double travelled;
+
+        Bolt(int id, UUID owner, ServerLevel level, Vec3 at, Vec3 dir) {
+            this.id = id;
+            this.owner = owner;
+            this.level = level;
+            this.at = at;
+            this.dir = dir;
+        }
+    }
+
+    private static final Map<UUID, Aim> AIMING = new HashMap<>();
+    private static final Map<UUID, Boolean> LAST_RIGHT = new HashMap<>();
+    private static final List<Bolt> BOLTS = new ArrayList<>();
+    private static int nextBolt;
 
     private static final class Cut {
         float yaw;
@@ -57,6 +94,9 @@ public final class IronMan {
 
     public static void reset() {
         BOUNCES.clear();
+        AIMING.clear();
+        LAST_RIGHT.clear();
+        BOLTS.clear();
         ASSEMBLING.clear();
         BEAMS.clear();
         GRANTED.clear();
@@ -67,6 +107,7 @@ public final class IronMan {
     /** Cancels flight, assembly and lasers, for power swaps, deaths and logins. */
     public static void stop(ServerPlayer player) {
         ASSEMBLING.remove(player.getUUID());
+        AIMING.remove(player.getUUID());
         BEAMS.remove(player.getUUID());
         CUTS.remove(player.getUUID());
         LANDINGS.remove(player.getUUID());
@@ -93,6 +134,7 @@ public final class IronMan {
     private static boolean call(ServerPlayer player) {
         if (Power.suited(player) || ASSEMBLING.containsKey(player.getUUID())) return false;
         ASSEMBLING.put(player.getUUID(), 0);
+        shed(player);
         Power.setFlags(player, Power.flags(player) | Power.SUMMONING);
         Network.sync(player);
         Network.around(player, new Network.Anim(player.getId(), Abilities.ANIM_SUIT_UP, DONE + 12));
@@ -125,24 +167,84 @@ public final class IronMan {
     }
 
     private static boolean blast(ServerPlayer player) {
-        if (!Power.suited(player) || BEAMS.containsKey(player.getUUID())) return false;
-        boolean right = (player.server.getTickCount() / Ability.BLASTER.cooldown) % 2 == 0;
-        LivingEntity hit = Abilities.aim(player, 40);
-        Vec3 to;
-        if (hit != null) {
-            to = hit.getBoundingBox().getCenter();
-            hit.invulnerableTime = 0;
-            hit.hurt(player.damageSources().playerAttack(player), 4f);
-        } else {
-            to = player.pick(40, 1f, false).getLocation();
-        }
-        player.serverLevel().sendParticles(ParticleTypes.ELECTRIC_SPARK, to.x, to.y, to.z, 5, 0.1, 0.1, 0.1, 0.1);
-        Network.around(player, new Network.Anim(player.getId(), right ? Abilities.ANIM_BLAST_R : Abilities.ANIM_BLAST_L, 9));
-        Network.around(player, new Network.Blast(player.getId(), to, right));
-        float pitch = 0.95f + player.getRandom().nextFloat() * 0.1f;
-        sound(player, Sounds.BLAST.get(), pitch);
-        sound(player, Sounds.BLAST_ZAP.get(), pitch);
+        UUID id = player.getUUID();
+        if (!Power.suited(player) || BEAMS.containsKey(id) || AIMING.containsKey(id)) return false;
+        boolean right = !LAST_RIGHT.getOrDefault(id, false);
+        LAST_RIGHT.put(id, right);
+        AIMING.put(id, new Aim(right));
+        Network.around(player, new Network.Anim(player.getId(),
+                right ? Abilities.ANIM_BLAST_R : Abilities.ANIM_BLAST_L, BLAST_LENGTH));
         return true;
+    }
+
+    /** The bolt leaves the palm once the arm has come up. */
+    private static void aiming(ServerPlayer p) {
+        Aim aim = AIMING.get(p.getUUID());
+        if (aim == null) return;
+        if (!p.isAlive() || !Power.isIron(p) || !Power.suited(p)) {
+            AIMING.remove(p.getUUID());
+            return;
+        }
+        if (++aim.age < BLAST_FIRE) return;
+        AIMING.remove(p.getUUID());
+        LivingEntity target = Abilities.aim(p, BOLT_RANGE);
+        Vec3 to = target != null ? target.getBoundingBox().getCenter() : p.pick(BOLT_RANGE, 1f, false).getLocation();
+        Vec3 look = p.getLookAngle();
+        Vec3 side = Vec3.directionFromRotation(0, p.getYRot() + 90).scale(aim.right ? 0.3 : -0.3);
+        Vec3 from = p.getEyePosition().add(look.scale(0.5)).add(side).add(0, -0.3, 0);
+        Vec3 way = to.subtract(from);
+        if (way.lengthSqr() < 0.01) way = look;
+        Vec3 dir = way.normalize();
+        Bolt bolt = new Bolt(nextBolt++, p.getUUID(), p.serverLevel(), from, dir);
+        BOLTS.add(bolt);
+        Network.around(p, new Network.Blast(p.getId(), bolt.id, from.add(dir.scale(BOLT_RANGE)), aim.right, false));
+        float pitch = 0.95f + p.getRandom().nextFloat() * 0.1f;
+        sound(p, Sounds.BLAST.get(), pitch);
+        sound(p, Sounds.BLAST_ZAP.get(), pitch);
+    }
+
+    private static void bolts(MinecraftServer server) {
+        for (Iterator<Bolt> it = BOLTS.iterator(); it.hasNext(); ) {
+            Bolt bolt = it.next();
+            ServerPlayer owner = server.getPlayerList().getPlayer(bolt.owner);
+            if (owner == null || owner.serverLevel() != bolt.level) {
+                it.remove();
+                continue;
+            }
+            double step = Math.min(BOLT_SPEED, BOLT_RANGE - bolt.travelled);
+            Vec3 next = bolt.at.add(bolt.dir.scale(step));
+            HitResult wall = bolt.level.clip(new ClipContext(bolt.at, next, ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, owner));
+            Vec3 end = wall.getType() == HitResult.Type.MISS ? next : wall.getLocation();
+            EntityHitResult hit = ProjectileUtil.getEntityHitResult(bolt.level, owner, bolt.at, end,
+                    new AABB(bolt.at, end).inflate(1),
+                    e -> e != owner && e instanceof LivingEntity living && living.isAlive() && !e.isSpectator()
+                            && !owner.isAlliedTo(e));
+            bolt.travelled += step;
+            bolt.at = next;
+            if (hit == null && wall.getType() == HitResult.Type.MISS && bolt.travelled < BOLT_RANGE) continue;
+            if (hit != null) {
+                end = hit.getEntity().getBoundingBox().getCenter();
+                hit.getEntity().hurt(owner.damageSources().playerAttack(owner), 6f);
+            }
+            if (hit != null || wall.getType() != HitResult.Type.MISS) {
+                bolt.level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, 8, 0.1, 0.1, 0.1, 0.15);
+            }
+            Network.around(owner, new Network.Blast(owner.getId(), bolt.id, end, false, true));
+            it.remove();
+        }
+    }
+
+    /** No armour goes on over the suit: whatever you wear drops at your feet. */
+    private static void shed(ServerPlayer p) {
+        if (!Power.isIron(p) || !(Power.suited(p) || ASSEMBLING.containsKey(p.getUUID()))) return;
+        var worn = p.getInventory().armor;
+        for (int i = 0; i < worn.size(); i++) {
+            ItemStack stack = worn.get(i);
+            if (stack.isEmpty()) continue;
+            worn.set(i, ItemStack.EMPTY);
+            p.drop(stack, false);
+        }
     }
 
     private static boolean unibeam(ServerPlayer player) {
@@ -244,7 +346,10 @@ public final class IronMan {
             b.arrow().hasImpulse = true;
         }
         BOUNCES.clear();
+        bolts(server);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            shed(p);
+            aiming(p);
             assemble(p);
             beam(p);
             cut(p);

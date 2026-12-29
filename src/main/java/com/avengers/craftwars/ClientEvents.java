@@ -594,6 +594,11 @@ public final class ClientEvents {
         Motion.worldFov = event.getFOV();
     }
 
+    @SubscribeEvent
+    public static void unpose(RenderPlayerEvent.Post event) {
+        PoseLayer.reset(event.getRenderer().getModel());
+    }
+
     /** Hide the vanilla model; SuitLayer redraws it posed. Armor and items still show. */
     @SubscribeEvent
     public static void hideSkin(RenderPlayerEvent.Pre event) {
@@ -648,8 +653,15 @@ public final class ClientEvents {
         boolean away = IronClient.airborne(player)
                 || act != null && (act.type() == Abilities.ANIM_LASERS || act.type() == Abilities.ANIM_UNIBEAM);
         if (!calling && !blast && !away) return;
-        event.setCanceled(true);
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        // a left hand shot on the ground leaves your right hand (and what it holds) where it is
+        boolean leftShot = blast && !calling && !away && act.type() == Abilities.ANIM_BLAST_L;
+        if (leftShot) {
+            if (event.getHand() != InteractionHand.OFF_HAND) return;
+            event.setCanceled(true);
+        } else {
+            event.setCanceled(true);
+            if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        }
         PoseStack pose = event.getPoseStack();
         MultiBufferSource buffers = event.getMultiBufferSource();
         int light = event.getPackedLight();
@@ -683,7 +695,8 @@ public final class ClientEvents {
         boolean right = act.type() == Abilities.ANIM_BLAST_R;
         Vec3 hand = Hands.view(player, right, partial);
         armAt(player, right, hand, Vec3.ZERO, suitTexture(player), pose, buffers, light);
-        if (ClientData.ticks - act.start() < 4) {
+        float since = ClientData.ticks - act.start() + partial;
+        if (since >= IronMan.BLAST_FIRE && since < IronMan.BLAST_FIRE + 4) {
             Vec3 muzzle = hand.add(0, 0.05, -0.08);
             pose.pushPose();
             pose.setIdentity();

@@ -34,8 +34,10 @@ public final class Hands {
         if (Power.isIron(p)) {
             boolean shooting = act != null && act.type() == (right ? Abilities.ANIM_BLAST_R : Abilities.ANIM_BLAST_L);
             if (shooting) {
-                double back = Math.max(0, 1 - (ClientData.ticks - act.start() + partial) / 5.0) * 0.08;
-                return new Vec3(side * 0.30, -0.20, -0.74 + back);
+                float t = ClientData.ticks - act.start() + partial;
+                double back = t < IronMan.BLAST_FIRE ? 0 : Math.max(0, 1 - (t - IronMan.BLAST_FIRE) / 5.0) * 0.08;
+                Vec3 rest = new Vec3(side * 0.62, -0.78, -0.75);
+                return rest.lerp(new Vec3(side * 0.30, -0.20, -0.74 + back), SuitLayer.blastRaise(t));
             }
             return new Vec3(side * 0.56, -0.4, -0.85);
         }

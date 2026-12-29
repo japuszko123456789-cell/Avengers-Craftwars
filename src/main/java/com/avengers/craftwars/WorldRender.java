@@ -53,13 +53,20 @@ public final class WorldRender {
     /** Repulsor shots and the chest laser. */
     private static void lasers(Minecraft mc, PoseStack pose, MultiBufferSource buffers, float partial) {
         for (ClientData.Zap zap : ClientData.ZAPS) {
-            if (!(mc.level.getEntity(zap.shooter()) instanceof net.minecraft.world.entity.player.Player p)) continue;
-            float fade = 1 - Math.min(1, Math.max(0, ClientData.ticks - zap.start() + partial - 3) / 4f);
-            Vec3 from = Hands.world(p, zap.right(), partial);
+            if (!(mc.level.getEntity(zap.shooter) instanceof net.minecraft.world.entity.player.Player p)) continue;
+            if (zap.from == null) zap.from = Hands.world(p, zap.right, partial);
+            Vec3 way = zap.to.subtract(zap.from);
+            double length = way.length();
+            if (length < 0.01) continue;
+            Vec3 dir = way.scale(1 / length);
+            double end = zap.end >= 0 ? zap.end : zap.end == -2 ? length : IronMan.BOLT_RANGE;
+            double head = Math.max(0, ClientData.ticks - zap.start + partial) * IronMan.BOLT_SPEED + 0.4;
+            double tail = head - 0.7; // a short bolt, not a beam
+            if (tail >= end) continue;
+            Vec3 from = zap.from.add(dir.scale(Math.max(0, tail))), to = zap.from.add(dir.scale(Math.min(head, end)));
             var glow = Quads.glow(buffers);
-            Quads.glowBar(pose, glow, from, zap.to(), 0.025, 0.05, 0xF0FDFF, fade, fade);
-            Quads.glowBar(pose, glow, from, zap.to(), 0.07, 0.14, 0x3FA0FF, fade * 0.55f, fade * 0.55f);
-            Quads.glowBar(pose, glow, zap.to().add(0, -0.15, 0), zap.to().add(0, 0.15, 0), 0.3, 0.3, 0xBFEFFF, fade, fade);
+            Quads.glowBar(pose, glow, from, to, 0.035, 0.035, 0xF0FDFF, 1f, 1f);
+            Quads.glowBar(pose, glow, from, to, 0.09, 0.09, 0x3FA0FF, 0.5f, 0.5f);
         }
         for (var p : mc.level.players()) {
             ClientData.Act act = ClientData.act(p);

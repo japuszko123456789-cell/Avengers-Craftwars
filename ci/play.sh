@@ -18,16 +18,23 @@ W=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $W; xdotoo
 r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "gamemode creative Dev" "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 5" "item replace entity Dev hotbar.0 with avengerscraftwars:ironman_syringe"
 sleep 3; for i in 1 2 3; do r "kill @e[type=slime]"; sleep 2; done
 click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev"; sleep 4
-tap r; sleep 8
-r "data get entity Dev Health"
-r "summon minecraft:arrow 0.5 -59 5 {Motion:[0.0d,0.08d,-1.6d]}"; sleep 0.4; shot 01_arrow; sleep 2
-r "summon minecraft:arrow 0.5 -59 5 {Motion:[0.0d,0.08d,-1.6d]}"; sleep 2
-r "data get entity Dev Health"; r "execute as @e[type=arrow] run data get entity @s Pos"; shot 02_arrows_on_floor
-# hovering low switches flight off (flags bit 8 is flying)
-tap r; sleep 3; r "data get entity Dev ForgeData.PlayerPersisted"; r "tp Dev 0.5 -59.6 0.5 0 0"; sleep 2; r "data get entity Dev ForgeData.PlayerPersisted"; r "data get entity Dev Pos"; shot 03_low_cut
-# turn a full circle, fly, then land: the head must stay put
-sleep 2; for i in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- 300 0; sleep 0.1; done; sleep 1
-tap r; sleep 1.5; xdotool keydown w; sleep 0.8; xdotool keyup w; sleep 1
-r "execute as Dev at @s run tp @s ~ -50 ~"; sleep 1.5; tap F5; tap F5; sleep 0.5; tap r; sleep 1.15; shot 04_land_a; shot 05_land_b; shot 06_land_c; shot 07_land_d
+armor() { r "item replace entity Dev armor.head with diamond_helmet" "item replace entity Dev armor.chest with diamond_chestplate" "item replace entity Dev armor.legs with diamond_leggings" "item replace entity Dev armor.feet with diamond_boots"; }
+armor; sleep 1; r "data get entity Dev Inventory"
+tap r; sleep 0.5; r "data get entity Dev Inventory"; r "execute as @e[type=item] run data get entity @s Item.id"; shot 01_armor_fell; sleep 8
+r "item replace entity Dev armor.chest with elytra"; sleep 0.5; r "data get entity Dev Inventory"
+r "kill @e[type=item]" "tp Dev 0.5 -60 0.5 0 8" "summon husk 0.5 -60 14.5 {NoAI:1b}"; sleep 1; r "data get entity @e[type=husk,limit=1] Health"
+tap F5; sleep 1; xdotool keydown v; shot 02_bolt_a; shot 03_bolt_b; shot 04_bolt_c; shot 05_bolt_d; shot 06_bolt_e; xdotool keyup v; sleep 2
+r "data get entity @e[type=husk,limit=1] Health"
+tap F5; tap F5; sleep 1; xdotool keydown v; shot 07_fp_a; shot 08_fp_b; shot 09_fp_c; shot 10_fp_d; xdotool keyup v; sleep 2
+r "data get entity @e[type=husk,limit=1] Health"
+# spider-man in armour: poses must carry the armour
+r "kill @e[type=!player]" "gamemode creative Dev" "item replace entity Dev hotbar.0 with avengerscraftwars:empty_syringe"; sleep 1; click 3; sleep 2
+r "item replace entity Dev hotbar.0 with avengerscraftwars:spider_syringe"; sleep 1; click 3; sleep 2
+r "item replace entity Dev hotbar.0 with minecraft:air" "gamemode survival Dev" "fill -3 -60 4 3 -52 4 stone"; armor; sleep 1
+r "tp Dev 0.5 -60 1.5 0 10"; sleep 1; tap F5; sleep 1; shot 11_spider_stand
+tap g; shot 12_spider_shoot; sleep 2
+r "tp Dev 0.5 -60 3.3 0 -20"; sleep 0.5; xdotool keydown w; sleep 1.5; shot 13_spider_climb_a; shot 14_spider_climb_b; xdotool keyup w; sleep 0.5; shot 15_spider_cling
+tap m; sleep 2; shot 16_spider_suit_on; xdotool keydown w; sleep 0.5; shot 17_suit_climb; xdotool keyup w
+r "data get entity Dev Inventory"
 r "stop"; sleep 10
 pkill java; true

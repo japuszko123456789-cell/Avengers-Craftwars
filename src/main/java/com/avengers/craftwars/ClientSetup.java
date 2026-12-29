@@ -69,6 +69,7 @@ public final class ClientSetup {
             if (renderer == null) continue;
             SuitLayer.wide = new PlayerModel<>(event.getEntityModels().bakeLayer(ModelLayers.PLAYER), false);
             SuitLayer.slim = new PlayerModel<>(event.getEntityModels().bakeLayer(ModelLayers.PLAYER_SLIM), true);
+            PoseLayer.addFirst(renderer);
             renderer.addLayer(new SuitLayer(renderer));
             renderer.addLayer(new CocoonLayer<>(renderer));
         }

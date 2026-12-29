@@ -69,7 +69,7 @@ public final class IronClient {
     }
 
     public static void tick(Iterable<AbstractClientPlayer> players) {
-        ClientData.ZAPS.removeIf(z -> ClientData.ticks - z.start() > 7);
+        ClientData.ZAPS.removeIf(z -> ClientData.ticks - z.start > 24);
         for (AbstractClientPlayer p : players) {
             State s = of(p);
             s.oldLean = s.lean;
