@@ -665,10 +665,15 @@ public final class ClientEvents {
                 pose.popPose();
             } else if (flying) {
                 double flicker = Math.sin((ClientData.ticks + partial) * 2.1 + i * 2) * 0.03;
-                handFlame(pose, buffers, hand.add(0, -0.06, 0), new Vec3(0, -1, 0.15).normalize(),
+                // beside the palm, or your own arm would hide it
+                handFlame(pose, buffers, hand.add(-side(right) * 0.15, -0.02, 0.02), new Vec3(-side(right) * 0.35, -1, 0).normalize(),
                         0.3 + IronClient.fast(player, partial) * 0.25 + flicker);
             }
         }
+    }
+
+    private static double side(boolean right) {
+        return right ? 1 : -1;
     }
 
     private static void handFlame(PoseStack pose, MultiBufferSource buffers, Vec3 at, Vec3 dir, double length) {
