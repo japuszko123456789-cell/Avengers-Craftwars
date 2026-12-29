@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "9", "9"::equals, "9"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "10", "10"::equals, "10"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -36,7 +36,7 @@ public final class Network {
     public record Dodge(Vec3 push) {}
     public record Tether(UUID player, boolean on, Vec3 point) {}
     public record Wrap(int entity, int hits) {}
-    public record Blast(int shooter, Vec3 to, boolean rightHand) {}
+    public record Blast(int shooter, int bolt, Vec3 to, boolean rightHand, boolean stop) {}
     // client to server
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
@@ -122,8 +122,12 @@ public final class Network {
             else if (p.level().getEntity(m.entity()) instanceof net.minecraft.world.entity.Mob mob) Webs.toggleLead(p, mob);
         });
 
-        toClient(Blast.class, (m, b) -> { b.writeVarInt(m.shooter()); vec(b, m.to()); b.writeBoolean(m.rightHand()); },
-                b -> new Blast(b.readVarInt(), vec(b), b.readBoolean()), m -> ClientData.blast(m));
+        toClient(Blast.class, (m, b) -> {
+                    b.writeVarInt(m.shooter()); b.writeVarInt(m.bolt()); vec(b, m.to());
+                    b.writeBoolean(m.rightHand()); b.writeBoolean(m.stop());
+                },
+                b -> new Blast(b.readVarInt(), b.readVarInt(), vec(b), b.readBoolean(), b.readBoolean()),
+                m -> ClientData.blast(m));
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));
         toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },

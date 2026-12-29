@@ -7,7 +7,7 @@ public enum Ability {
     COCOON("Web Cocoon", "cocoon", "10 webs: land 7 to cocoon. Golem size max.", 1200),
     CALL("Call Suit", "call", "The suit flies in and locks on, piece by piece.", 100),
     FLIGHT("Flight", "flight", "Fly where you look. Sprint to boost.", 10),
-    BLASTER("Repulsors", "blaster", "Hold for rapid hand blasts.", 5),
+    BLASTER("Repulsors", "blaster", "Fires a small laser bolt from your palm.", 24),
     UNIBEAM("Unibeam", "unibeam", "Charge up, then a laser from the chest.", 300),
     LASERS("Wrist Lasers", "lasers", "Spin and slice everything around you.", 240);
 

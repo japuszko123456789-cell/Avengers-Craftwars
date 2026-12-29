@@ -26,11 +26,34 @@ public final class ClientData {
     /** creatures that were picked up: no more floor webs */
     public static final java.util.Set<Integer> CARRIED = new java.util.HashSet<>();
 
-    public record Zap(int shooter, Vec3 to, boolean right, int start) {}
+    /** A repulsor bolt in flight. It leaves from wherever the palm is when it is first drawn. */
+    public static final class Zap {
+        final int shooter, id, start;
+        final boolean right;
+        Vec3 to, from;
+        double end = -1; // how far it gets before it hits something
+
+        Zap(Network.Blast m, int start) {
+            this.shooter = m.shooter();
+            this.id = m.bolt();
+            this.right = m.rightHand();
+            this.to = m.to();
+            this.start = start;
+        }
+    }
+
     public static final List<Zap> ZAPS = new ArrayList<>();
 
     static void blast(Network.Blast m) {
-        ZAPS.add(new Zap(m.shooter(), m.to(), m.rightHand(), ticks));
+        if (!m.stop()) {
+            ZAPS.add(new Zap(m, ticks));
+            return;
+        }
+        for (Zap zap : ZAPS) {
+            if (zap.id != m.bolt()) continue;
+            if (zap.from == null) zap.to = m.to();
+            zap.end = zap.from == null ? -2 : zap.from.distanceTo(m.to()); // -2: hit before it was ever drawn
+        }
     }
 
     public static boolean holdsLead(Player p) {

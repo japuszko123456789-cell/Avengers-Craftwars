@@ -49,7 +49,7 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         model.leftArm.copyFrom(base.leftArm);
         model.rightLeg.copyFrom(base.rightLeg);
         model.leftLeg.copyFrom(base.leftLeg);
-        pose(model, player, partialTick, age);
+        if (!PoseLayer.posed(base)) pose(model, player, partialTick, age); // otherwise it was copied posed
 
         model.hat.copyFrom(model.head);
         model.jacket.copyFrom(model.body);
@@ -202,7 +202,7 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         model.renderToBuffer(pose, out, light, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
     }
 
-    private static void pose(PlayerModel<AbstractClientPlayer> model, AbstractClientPlayer player,
+    static void pose(PlayerModel<AbstractClientPlayer> model, AbstractClientPlayer player,
                              float partialTick, float age) {
         ClientData.Act act = ClientData.act(player);
         Vec3 anchor = ClientData.SWINGS.get(player.getUUID());
@@ -306,8 +306,10 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             model.head.yRot = 0.45f * right * (1 - left) - 0.45f * left * IronClient.window(t, 26, 32, 48, 56);
         } else if (type == Abilities.ANIM_BLAST_R || type == Abilities.ANIM_BLAST_L) {
             ModelPart arm = type == Abilities.ANIM_BLAST_R ? model.rightArm : model.leftArm;
-            float kick = Math.max(0, 1 - t / 5f) * 0.3f;
-            set(arm, Mth.clamp(-Mth.HALF_PI + model.head.xRot - kick, -3.1f, 0.2f), model.head.yRot, 0);
+            float k = blastRaise(t);
+            float kick = t < IronMan.BLAST_FIRE ? 0 : Math.max(0, 1 - (t - IronMan.BLAST_FIRE) / 5f) * 0.3f;
+            float aim = Mth.clamp(-Mth.HALF_PI + model.head.xRot - kick, -3.1f, 0.2f);
+            set(arm, Mth.lerp(k, arm.xRot, aim), Mth.lerp(k, arm.yRot, model.head.yRot), Mth.lerp(k, arm.zRot, 0));
         } else if (type == Abilities.ANIM_UNIBEAM) {
             float k = IronClient.window(t, 0, 10, IronMan.BEAM_TO - 4, IronMan.BEAM_TO + 4);
             set(model.rightArm, 0.45f * k, 0, 0.6f * k);
@@ -340,6 +342,11 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             model.head.xRot = Mth.lerp(look, 0.65f * k, -0.2f);
             model.head.yRot *= 1 - k;
         }
+    }
+
+    /** 0 at rest, 1 with the palm held out: up, hold while the bolt leaves, back down. */
+    static float blastRaise(float t) {
+        return IronClient.window(t, 0, IronMan.BLAST_FIRE, 11, IronMan.BLAST_LENGTH);
     }
 
     /** Spider crawl: opposite hand and knee reach together, the body sways and the head looks ahead. */
