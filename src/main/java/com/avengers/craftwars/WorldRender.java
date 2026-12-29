@@ -54,7 +54,7 @@ public final class WorldRender {
     private static void lasers(Minecraft mc, PoseStack pose, MultiBufferSource buffers, float partial) {
         for (ClientData.Zap zap : ClientData.ZAPS) {
             if (!(mc.level.getEntity(zap.shooter()) instanceof net.minecraft.world.entity.player.Player p)) continue;
-            float fade = 1 - Math.min(1, (ClientData.ticks - zap.start() + partial) / 4f);
+            float fade = 1 - Math.min(1, Math.max(0, ClientData.ticks - zap.start() + partial - 3) / 4f);
             Vec3 from = Hands.world(p, zap.right(), partial);
             var glow = Quads.glow(buffers);
             Quads.glowBar(pose, glow, from, zap.to(), 0.025, 0.05, 0xF0FDFF, fade, fade);
@@ -70,7 +70,7 @@ public final class WorldRender {
             if (Hands.firstPersonEntity(p)) {
                 var cam = mc.gameRenderer.getMainCamera();
                 Vec3 up = new Vec3(cam.getUpVector().x(), cam.getUpVector().y(), cam.getUpVector().z());
-                chest = cam.getPosition().add(look.scale(0.7)).subtract(up.scale(0.42));
+                chest = cam.getPosition().add(look.scale(0.7)).subtract(up.scale(0.3));
             } else {
                 org.joml.Vector3f local = new org.joml.Vector3f(0, 0.28f, 0);
                 IronClient.tilt(p, partial).transform(local);
