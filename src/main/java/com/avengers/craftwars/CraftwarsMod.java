@@ -44,6 +44,7 @@ public class CraftwarsMod {
         Sounds.SOUNDS.register(bus);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Settings.SPEC);
         Network.register();
+        com.avengers.craftwars.roster.RosterMod.init(bus);
         net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> () -> ClientSetup.registerConfigButton());
         MinecraftForge.EVENT_BUS.register(new ServerEvents());

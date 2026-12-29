@@ -33,6 +33,14 @@ public class ServerEvents {
         }
     }
 
+    /** Takes a syringe power away altogether, before the player becomes a roster character. */
+    public static void removePowers(ServerPlayer player) {
+        if (!Power.has(player)) return;
+        powerless(player);
+        Power.setFlags(player, 0);
+        Network.sync(player);
+    }
+
     /** Stops everything the current power is doing, before it is swapped or removed. */
     static void powerless(ServerPlayer player) {
         if (SWINGING.remove(player.getUUID())) {
