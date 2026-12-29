@@ -99,7 +99,8 @@ public final class ClientData {
     static void anim(Network.Anim m) {
         // your own roll already started when you landed
         LocalPlayer me = Minecraft.getInstance().player;
-        if (m.type() == Abilities.ANIM_ROLL && me != null && me.getId() == m.entity()) return;
+        if ((m.type() == Abilities.ANIM_ROLL || m.type() == Abilities.ANIM_LAND)
+                && me != null && me.getId() == m.entity()) return;
         ANIMS.put(m.entity(), new Act(m.type(), ticks, m.ticks()));
     }
 

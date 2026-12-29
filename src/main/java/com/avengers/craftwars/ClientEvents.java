@@ -112,6 +112,7 @@ public final class ClientEvents {
             if (able) ironKeys(player);
         }
         IronClient.fly(mc, player);
+        chestLaserLook(player);
         // Barriers push your own player here, because you control your own movement
         if (!player.isSpectator()) {
             for (Barrier b : ClientData.barriers) {
@@ -187,6 +188,21 @@ public final class ClientEvents {
                 Ropes.bit(new Vec3(e.getRandomX(0.8), e.getRandomY(), e.getRandomZ(0.8)), Vec3.ZERO);
             }
         }
+    }
+
+    private static float lookFloor = 90, lookFloorOld = 90; // the furthest down you may look
+
+    /** While the chest laser fires the view eases up to level and stays between there and the sky. */
+    private static void chestLaserLook(LocalPlayer player) {
+        lookFloorOld = lookFloor;
+        ClientData.Act act = ClientData.act(player);
+        if (act == null || act.type() != Abilities.ANIM_UNIBEAM) {
+            lookFloor = lookFloorOld = 90;
+            return;
+        }
+        if (lookFloor >= 90) lookFloor = lookFloorOld = Math.max(0, player.getXRot());
+        lookFloor = lookFloor < 1 ? 0 : lookFloor * 0.72f;
+        if (player.getXRot() > lookFloor) player.setXRot(lookFloor);
     }
 
     private static void ironKeys(LocalPlayer player) {
@@ -476,7 +492,7 @@ public final class ClientEvents {
     /** Cocooned players cannot move. */
     @SubscribeEvent
     public static void input(MovementInputUpdateEvent event) {
-        if (!ClientData.cocooned(event.getEntity())) return;
+        if (!ClientData.cocooned(event.getEntity()) && !IronClient.rooted(event.getEntity())) return;
         var in = event.getInput();
         in.forwardImpulse = 0;
         in.leftImpulse = 0;
@@ -528,7 +544,11 @@ public final class ClientEvents {
         ClientData.Act act = ClientData.act(climber);
         if (act != null && act.type() == Abilities.ANIM_LAND) {
             float t = ClientData.ticks - act.start() + event.getPartialTick();
-            pose.translate(0, -0.42 * IronClient.window(t, 0, 2, 11, 18), 0);
+            pose.translate(0, -0.34 * IronClient.window(t, 0, 3, 23, 35), 0);
+        }
+        if (act != null && act.type() == Abilities.ANIM_LASERS) {
+            float spin = IronMan.spin(ClientData.ticks - act.start() + event.getPartialTick());
+            pose.mulPose(new Quaternionf().rotationY((float) -Math.toRadians(spin)));
         }
         if (roll >= 0) pose.translate(0, -0.45 * Math.sin(Math.PI * roll), 0); // close to the floor
         pose.translate(0, 0.9, 0);
@@ -551,6 +571,10 @@ public final class ClientEvents {
                 && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
             float tip = net.minecraft.util.Mth.lerp((float) event.getPartialTick(), climbPitchOld, climbPitch);
             event.setPitch(net.minecraft.util.Mth.clamp(event.getPitch() + tip, -89, 89));
+        }
+        if (lookFloor < 90) {
+            event.setPitch(Math.min(event.getPitch(),
+                    net.minecraft.util.Mth.lerp((float) event.getPartialTick(), lookFloorOld, lookFloor)));
         }
         event.setRoll(event.getRoll() + head[1]);
         Cam.yaw = event.getYaw();
@@ -614,15 +638,16 @@ public final class ClientEvents {
         }
     }
 
-    /** Reaching for the gauntlets, thrusters under your palms, and repulsor shots. */
+    /** Reaching for the gauntlets and repulsor shots. In the air your hands stay out of the way. */
     private static void ironHands(RenderHandEvent event, LocalPlayer player) {
         ClientData.Act act = ClientData.act(player);
         float partial = event.getPartialTick();
         float[] pieces = IronClient.pieces(player, partial);
         boolean calling = pieces != null && act.type() == Abilities.ANIM_SUIT_UP;
         boolean blast = act != null && (act.type() == Abilities.ANIM_BLAST_R || act.type() == Abilities.ANIM_BLAST_L);
-        boolean flying = IronClient.airborne(player);
-        if (!calling && !blast && !flying) return;
+        boolean away = IronClient.airborne(player)
+                || act != null && (act.type() == Abilities.ANIM_LASERS || act.type() == Abilities.ANIM_UNIBEAM);
+        if (!calling && !blast && !away) return;
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         PoseStack pose = event.getPoseStack();
@@ -634,53 +659,37 @@ public final class ClientEvents {
             for (int i = 0; i < 2; i++) {
                 boolean right = i == 0;
                 double side = right ? 1 : -1;
-                // hold the hand out, palm to the front, and lower it once the other one is done
+                // hold the hand out, and lower it once the other one is done
                 float out = IronClient.window(t, right ? 0 : 20, right ? 9 : 28, 62, 74);
                 if (out <= 0) continue;
-                Vec3 hand = new Vec3(side * 0.34, -0.75 + out * 0.53, -0.72);
+                Vec3 hand = new Vec3(side * 0.42, -0.9 + out * 0.55, -0.85);
                 float in = pieces[i];
                 armAt(player, right, hand, Vec3.ZERO, in >= 1 ? suitTexture(player) : player.getSkinTextureLocation(),
                         pose, buffers, light);
-                if (in > 0 && in < 1) { // the gauntlet flies in and clamps on
-                    float left = 1 - in;
-                    Vec3 away = new Vec3(side * 1.6, 0.9, -3.4).scale(left * left);
-                    armAt(player, right, hand, away, suitTexture(player), pose, buffers, light);
-                    handFlame(pose, buffers, hand.add(away), new Vec3(side * 0.4, -0.3, -1).normalize(), 0.5 * left + 0.15);
+                if (in > 0 && in < 1) { // the gauntlet rockets in and clamps on
+                    float left = (1 - in) * (1 - in);
+                    Vec3 off = new Vec3(side * 0.9 * left, 0.7 * left, -4.0 * left);
+                    armAt(player, right, hand, off, suitTexture(player), pose, buffers, light);
+                    pose.pushPose();
+                    pose.setIdentity();
+                    Quads.fire(pose, buffers, hand.add(off), new Vec3(side * 0.2, 0.15, -1).normalize(),
+                            0.25 + left, 0.2, ClientData.ticks + partial);
+                    pose.popPose();
                 }
             }
             return;
         }
-        for (int i = 0; i < 2; i++) {
-            boolean right = i == 0;
-            boolean shooting = blast && right == (act.type() == Abilities.ANIM_BLAST_R);
-            if (!shooting && !flying) continue;
-            Vec3 hand = Hands.view(player, right, partial);
-            armAt(player, right, hand, Vec3.ZERO, suitTexture(player), pose, buffers, light);
-            if (shooting && ClientData.ticks - act.start() < 4) {
-                Vec3 muzzle = hand.add(0, 0.05, -0.08);
-                VertexConsumer glow = Quads.glow(buffers);
-                pose.pushPose();
-                pose.setIdentity();
-                Quads.glowBar(pose, glow, muzzle, muzzle.add(0, 0, -0.04), 0.06, 0.03, 0xF0FDFF, 1f, 0.6f);
-                pose.popPose();
-            } else if (flying) {
-                double flicker = Math.sin((ClientData.ticks + partial) * 2.1 + i * 2) * 0.03;
-                // beside the palm, or your own arm would hide it
-                handFlame(pose, buffers, hand.add(-side(right) * 0.15, -0.02, 0.02), new Vec3(-side(right) * 0.35, -1, 0).normalize(),
-                        0.3 + IronClient.fast(player, partial) * 0.25 + flicker);
-            }
+        if (!blast) return;
+        boolean right = act.type() == Abilities.ANIM_BLAST_R;
+        Vec3 hand = Hands.view(player, right, partial);
+        armAt(player, right, hand, Vec3.ZERO, suitTexture(player), pose, buffers, light);
+        if (ClientData.ticks - act.start() < 4) {
+            Vec3 muzzle = hand.add(0, 0.05, -0.08);
+            pose.pushPose();
+            pose.setIdentity();
+            Quads.halo(pose, buffers, muzzle, 0.22);
+            pose.popPose();
         }
-    }
-
-    private static double side(boolean right) {
-        return right ? 1 : -1;
-    }
-
-    private static void handFlame(PoseStack pose, MultiBufferSource buffers, Vec3 at, Vec3 dir, double length) {
-        pose.pushPose();
-        pose.setIdentity();
-        Quads.flame(pose, Quads.glow(buffers), at, dir, length, 0.13);
-        pose.popPose();
     }
 
     private static net.minecraft.resources.ResourceLocation suitTexture(Player player) {

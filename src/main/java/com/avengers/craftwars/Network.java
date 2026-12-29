@@ -138,8 +138,7 @@ public final class Network {
                 });
         toServer(Roll.class, (m, b) -> {}, b -> new Roll(), (p, m) -> {
             if (Power.isIron(p) && Power.suited(p)) { // superhero landing
-                around(p, new Anim(p.getId(), Abilities.ANIM_LAND, 18));
-                p.level().playSound(null, p.blockPosition(), Sounds.ROLL.get(), SoundSource.PLAYERS, 1f, 0.6f);
+                IronMan.landed(p);
                 return;
             }
             if (!Power.isSpider(p)) return;

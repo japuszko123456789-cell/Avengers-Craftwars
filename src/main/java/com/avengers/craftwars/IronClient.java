@@ -17,6 +17,8 @@ public final class IronClient {
     private static final class State {
         Vec3 lean = new Vec3(0, 1, 0), oldLean = lean;
         float fast, oldFast;
+        float bank, oldBank, yaw;
+        JetSound[] jets;
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
@@ -44,11 +46,17 @@ public final class IronClient {
         return Mth.lerp(partial, s.oldFast, s.fast);
     }
 
-    /** How the body leans into the flight, like in the films: upright to hover, flat out at speed. */
+    /** How the body leans into the flight: upright to hover, flat out at speed, rolling into turns. */
     public static Quaternionf tilt(Player p, float partial) {
         State s = of(p);
         Vec3 up = s.oldLean.lerp(s.lean, partial).normalize();
-        return new Quaternionf().rotationTo(new Vector3f(0, 1, 0), up.toVector3f());
+        Quaternionf q = new Quaternionf().rotationTo(new Vector3f(0, 1, 0), up.toVector3f());
+        float bank = Mth.lerp(partial, s.oldBank, s.bank);
+        if (Math.abs(bank) > 0.01f) {
+            Vec3 ahead = Vec3.directionFromRotation(0, p.yBodyRot);
+            q.premul(new Quaternionf().rotationAxis(bank, (float) ahead.x, 0, (float) ahead.z));
+        }
+        return q;
     }
 
     /** Angle of the lean from upright, in radians. */
@@ -63,28 +71,72 @@ public final class IronClient {
             State s = of(p);
             s.oldLean = s.lean;
             s.oldFast = s.fast;
+            s.oldBank = s.bank;
             Vec3 v = p.position().subtract(p.xo, p.yo, p.zo);
             Vec3 lean = new Vec3(0, 1, 0);
-            float fast = 0;
+            float fast = 0, bank = 0;
+            float turn = Mth.wrapDegrees(p.getYRot() - s.yaw);
+            s.yaw = p.getYRot();
             if (airborne(p)) {
-                double speed = v.length();
-                fast = (float) Mth.clamp((speed - 0.25) / 0.8, 0, 1);
-                if (fast > 0) {
+                double forward = v.dot(Vec3.directionFromRotation(0, p.getYRot()));
+                fast = (float) Mth.clamp((v.length() - 0.15) / 1.1, 0, 1);
+                if (forward > -0.05 && v.length() > 0.15) {
                     Vec3 dir = v.normalize();
-                    // never quite upside down
-                    dir = new Vec3(dir.x, Math.max(dir.y, -0.75), dir.z).normalize();
-                    lean = lean.scale(1 - fast * 0.95).add(dir.scale(fast * 0.95)).normalize();
-                    if (v.horizontalDistanceSqr() > 0.04) {
+                    dir = new Vec3(dir.x, Math.max(dir.y, -0.75), dir.z).normalize(); // never quite upside down
+                    float k = (float) Mth.clamp((v.length() - 0.15) / 0.75, 0, 1);
+                    lean = lean.scale(1 - k * 0.95).add(dir.scale(k * 0.95)).normalize();
+                    if (v.horizontalDistanceSqr() > 0.02) {
                         p.yBodyRot = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
                     }
+                } else if (forward <= -0.05) { // lean back to brake
+                    lean = lean.subtract(Vec3.directionFromRotation(0, p.getYRot()).scale(0.25)).normalize();
                 }
-                if (ClientData.ticks % 3 == 0 && fast > 0.5f) { // a faint trail at speed
-                    Vec3 at = p.position().add(0, 0.6, 0).subtract(v.scale(1.5));
-                    p.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y, at.z, 0, 0, 0);
-                }
+                bank = Mth.clamp(turn * 0.07f, -0.7f, 0.7f) * fast;
+                if (fast > 0.3f) sparks(p, v);
             }
-            s.lean = s.lean.lerp(lean, 0.25).normalize();
-            s.fast += (fast - s.fast) * 0.25f;
+            s.lean = s.lean.lerp(lean, 0.2).normalize();
+            s.fast += (fast - s.fast) * 0.2f;
+            s.bank += (bank - s.bank) * 0.2f;
+            jets(p, s);
+            landingEffects(p);
+        }
+    }
+
+    private static void sparks(Player p, Vec3 v) {
+        for (int i = 0; i < 2; i++) {
+            Vec3 at = p.position().add(0, 0.7, 0).subtract(v.scale(1.1 + i * 0.4));
+            p.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, at.x + (p.getRandom().nextDouble() - 0.5) * 0.25,
+                    at.y + (p.getRandom().nextDouble() - 0.5) * 0.25, at.z + (p.getRandom().nextDouble() - 0.5) * 0.25,
+                    -v.x * 0.1, -v.y * 0.1, -v.z * 0.1);
+        }
+    }
+
+    private static void jets(Player p, State s) {
+        if (!Power.flying(p)) {
+            s.jets = null; // they fade out and stop on their own
+        } else if (s.jets == null) {
+            s.jets = new JetSound[]{new JetSound(p, Sounds.JET.get(), false), new JetSound(p, Sounds.FIRE.get(), true)};
+            for (JetSound sound : s.jets) Minecraft.getInstance().getSoundManager().queueTickingSound(sound);
+        }
+    }
+
+    /** The floor cracks up round a hero landing. */
+    private static void landingEffects(Player p) {
+        ClientData.Act act = ClientData.act(p);
+        if (act == null || act.type() != Abilities.ANIM_LAND || ClientData.ticks - act.start() != 1) return;
+        var below = p.level().getBlockState(p.blockPosition().below());
+        var random = p.getRandom();
+        for (int i = 0; i < 70; i++) {
+            double a = i * Math.PI * 2 / 70, r = 0.5 + random.nextDouble() * 1.3;
+            double x = p.getX() + Math.cos(a) * r, z = p.getZ() + Math.sin(a) * r;
+            if (!below.isAir()) {
+                p.level().addParticle(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, below),
+                        x, p.getY() + 0.1, z, Math.cos(a) * 3, 4 + random.nextDouble() * 3, Math.sin(a) * 3);
+            }
+            if (i % 2 == 0) {
+                p.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, p.getY() + 0.1, z,
+                        Math.cos(a) * 0.09, 0.005, Math.sin(a) * 0.09);
+            }
         }
     }
 
@@ -103,6 +155,13 @@ public final class IronClient {
             velocity = new Vec3(0, player.onGround() ? 0.75 : Math.max(0.1, player.getDeltaMovement().y), 0);
         }
         falling = -1.0E9;
+        if (player.onGround() && velocity.y < -0.45 && Power.suited(player)) { // dived into the floor
+            velocity = Vec3.ZERO;
+            player.setDeltaMovement(Vec3.ZERO);
+            Network.send(new Network.Use(Ability.FLIGHT.ordinal()));
+            slam(player);
+            return;
+        }
         boolean free = mc.screen == null;
         double forward = free && mc.options.keyUp.isDown() ? 1 : free && mc.options.keyDown.isDown() ? -0.5 : 0;
         double side = free ? (mc.options.keyLeft.isDown() ? 1 : 0) - (mc.options.keyRight.isDown() ? 1 : 0) : 0;
@@ -130,16 +189,24 @@ public final class IronClient {
             falling = Math.max(falling, player.getY());
             return;
         }
-        if (falling - player.getY() >= 4 && Power.suited(player)) {
-            ClientData.ANIMS.put(player.getId(), new ClientData.Act(Abilities.ANIM_LAND, ClientData.ticks, 18));
-            Network.send(new Network.Roll());
-            for (int i = 0; i < 30; i++) {
-                double a = i * Math.PI / 15;
-                player.level().addParticle(ParticleTypes.CLOUD, player.getX() + Math.cos(a) * 0.6, player.getY() + 0.1,
-                        player.getZ() + Math.sin(a) * 0.6, Math.cos(a) * 0.2, 0.02, Math.sin(a) * 0.2);
-            }
-        }
+        if (falling - player.getY() >= 3 && Power.suited(player)) slam(player);
         falling = -1.0E9;
+    }
+
+    private static void slam(LocalPlayer player) {
+        ClientData.ANIMS.put(player.getId(), new ClientData.Act(Abilities.ANIM_LAND, ClientData.ticks, IronMan.LAND_LENGTH));
+        Network.send(new Network.Roll());
+        velocity = Vec3.ZERO;
+        player.setDeltaMovement(0, player.getDeltaMovement().y, 0);
+    }
+
+    /** True while you are still down on one knee, or spinning with the lasers. */
+    public static boolean rooted(Player p) {
+        ClientData.Act act = ClientData.act(p);
+        if (act == null || !Power.isIron(p)) return false;
+        int t = ClientData.ticks - act.start();
+        return act.type() == Abilities.ANIM_LAND && t < IronMan.LAND_FROZEN
+                || act.type() == Abilities.ANIM_LASERS && p.onGround();
     }
 
     /**

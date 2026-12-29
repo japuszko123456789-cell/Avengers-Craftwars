@@ -63,6 +63,8 @@ public final class WorldRender {
         }
         for (var p : mc.level.players()) {
             ClientData.Act act = ClientData.act(p);
+            if (act != null && act.type() == Abilities.ANIM_LASERS) wristLasers(mc, pose, buffers, p, act, partial);
+            if (act != null && act.type() == Abilities.ANIM_LAND) shockwave(pose, buffers, p, act, partial);
             if (act == null || act.type() != Abilities.ANIM_UNIBEAM) continue;
             float t = ClientData.ticks - act.start() + partial;
             Vec3 look = p.getViewVector(partial);
@@ -70,7 +72,7 @@ public final class WorldRender {
             if (Hands.firstPersonEntity(p)) {
                 var cam = mc.gameRenderer.getMainCamera();
                 Vec3 up = new Vec3(cam.getUpVector().x(), cam.getUpVector().y(), cam.getUpVector().z());
-                chest = cam.getPosition().add(look.scale(0.7)).subtract(up.scale(0.3));
+                chest = cam.getPosition().add(look.scale(0.55)).subtract(up.scale(0.55));
             } else {
                 org.joml.Vector3f local = new org.joml.Vector3f(0, 0.28f, 0);
                 IronClient.tilt(p, partial).transform(local);
@@ -80,7 +82,8 @@ public final class WorldRender {
             var glow = Quads.glow(buffers);
             if (t < IronMan.BEAM_FROM) { // gathering light
                 float k = t / IronMan.BEAM_FROM;
-                double size = 0.04 + k * (Hands.firstPersonEntity(p) ? 0.07 : 0.22);
+                if (Hands.firstPersonEntity(p)) continue; // it gathers below your view
+                double size = 0.04 + k * 0.22;
                 Quads.glowBar(pose, glow, chest, chest.add(look.scale(0.05)), size, size, 0xE8FBFF, 0.95f, 0.95f);
                 Quads.glowBar(pose, glow, chest, chest.add(look.scale(0.03)), size * 1.9, size * 1.9, 0x3FA0FF,
                         0.4f * k, 0.4f * k);
@@ -91,9 +94,57 @@ public final class WorldRender {
                         net.minecraft.world.level.ClipContext.Fluid.NONE, p));
                 Vec3 end = hit.getLocation();
                 double pulse = 1 + Math.sin(t * 2.4) * 0.12;
-                Quads.glowBar(pose, glow, chest, end, 0.1 * pulse, 0.22 * pulse, 0xF4FEFF, 1f, 1f);
-                Quads.glowBar(pose, glow, chest, end, 0.22 * pulse, 0.5 * pulse, 0x3FA0FF, 0.5f, 0.5f);
+                double near = Hands.firstPersonEntity(p) ? 0.35 : 1; // thin where it starts under your eyes
+                Quads.glowBar(pose, glow, chest, end, 0.1 * pulse * near, 0.22 * pulse, 0xF4FEFF, 1f, 1f);
+                Quads.glowBar(pose, glow, chest, end, 0.22 * pulse * near, 0.5 * pulse, 0x3FA0FF, 0.5f, 0.5f);
             }
+        }
+    }
+
+    /** Two red cutting beams from the wrists, going round, with a fading trail behind them. */
+    private static void wristLasers(Minecraft mc, PoseStack pose, MultiBufferSource buffers,
+                                    net.minecraft.client.player.AbstractClientPlayer p, ClientData.Act act,
+                                    float partial) {
+        float t = ClientData.ticks - act.start() + partial;
+        if (t < IronMan.CUT_FROM || t > IronMan.CUT_TO) return;
+        float base = LASER_YAW.computeIfAbsent(act, a -> p.getViewYRot(1));
+        Vec3 middle = p.getPosition(partial).add(0, 1.3, 0);
+        var glow = Quads.glow(buffers);
+        for (int ghost = 4; ghost >= 0; ghost--) {
+            float angle = base + IronMan.spin(t - ghost * 0.45f);
+            float alpha = ghost == 0 ? 1 : 0.28f * (1 - ghost / 5f);
+            for (int side : new int[]{90, -90}) {
+                Vec3 dir = Vec3.directionFromRotation(0, angle + side);
+                Vec3 wrist = middle.add(dir.scale(0.7));
+                var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(middle,
+                        middle.add(dir.scale(IronMan.CUT_REACH)), net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                Vec3 end = hit.getLocation();
+                if (ghost == 0) Quads.glowBar(pose, glow, wrist, end, 0.03, 0.03, 0xFFF0EE, 1f, 1f);
+                Quads.glowBar(pose, glow, wrist, end, 0.09, 0.07, 0xFF2418, 0.75f * alpha, 0.55f * alpha);
+                if (ghost == 0 && hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                    mc.level.addParticle(net.minecraft.core.particles.ParticleTypes.SMALL_FLAME, end.x, end.y, end.z,
+                            0, 0.02, 0);
+                }
+            }
+        }
+    }
+
+    private static final java.util.Map<ClientData.Act, Float> LASER_YAW = new java.util.WeakHashMap<>();
+
+    /** A ring of force racing out across the floor from a hero landing. */
+    private static void shockwave(PoseStack pose, MultiBufferSource buffers, Entity p, ClientData.Act act,
+                                  float partial) {
+        float t = (ClientData.ticks - act.start() + partial - 1) / 9f;
+        if (t < 0 || t > 1) return;
+        var glow = Quads.glow(buffers);
+        Vec3 middle = p.getPosition(partial).add(0, 0.08, 0);
+        double radius = 0.4 + Math.sqrt(t) * 3.2;
+        for (int i = 0; i < 32; i++) {
+            double a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16;
+            Quads.glowBar(pose, glow, middle.add(Math.cos(a) * radius, 0, Math.sin(a) * radius),
+                    middle.add(Math.cos(b) * radius, 0, Math.sin(b) * radius), 0.16 * (1 - t), 0.16 * (1 - t),
+                    0xDDEEFF, 0.8f * (1 - t), 0.8f * (1 - t));
         }
     }
 

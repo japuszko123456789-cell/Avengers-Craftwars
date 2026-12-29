@@ -48,6 +48,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void overlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("screen_webs", new ScreenWebs());
+        event.registerAboveAll("jarvis", new JarvisHud());
         event.registerAboveAll("abilities", new Hud());
     }
 

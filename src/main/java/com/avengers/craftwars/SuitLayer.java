@@ -21,6 +21,10 @@ import net.minecraft.world.phys.Vec3;
  */
 public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     public static PlayerModel<AbstractClientPlayer> wide, slim;
+    private static final ResourceLocation OPEN_HELMET =
+            new ResourceLocation(CraftwarsMod.ID, "textures/entity/ironman_open.png");
+    private static final ResourceLocation FIRELIGHT =
+            new ResourceLocation(CraftwarsMod.ID, "textures/entity/ironman_glow.png");
 
     public SuitLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
         super(parent);
@@ -76,7 +80,21 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         model.head.visible = true;
         boolean mask = Power.masked(player);
         model.hat.visible = mask || player.isModelPartShown(PlayerModelPart.HAT);
-        if (pieces == null || pieces[5] < 1) draw(model, pose, buffers, light, mask ? Power.hero(player).suit : skin);
+        boolean open = Power.isIron(player) && suit && !mask;
+        if (pieces == null || pieces[5] < 1) {
+            if (open) model.hat.visible = false; // your own face, without your hat poking through
+            draw(model, pose, buffers, light, mask ? Power.hero(player).suit : skin);
+        }
+        if (open) { // the helmet with its faceplate up, a touch bigger than your head
+            pose.pushPose();
+            float x = model.head.x / 16f, y = model.head.y / 16f, z = model.head.z / 16f;
+            pose.translate(x, y, z);
+            pose.scale(1.05f, 1.05f, 1.05f);
+            pose.translate(-x, -y, -z);
+            model.hat.visible = true;
+            draw(model, pose, buffers, light, OPEN_HELMET);
+            pose.popPose();
+        }
 
         if (pieces != null) pieces(model, pose, buffers, light, player, pieces, age);
         if (suit && IronClient.airborne(player)) thrusters(model, pose, buffers, player, partialTick, age);
@@ -98,53 +116,82 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         };
     }
 
-    /** Where each piece comes from: x to its side, y up (negative), z from behind or in front. */
+    /** Where each piece sets off from: x to its side, y up (negative), z behind (positive) or in front. */
     private static final float[][] FROM = {
-            {-3.5f, -1.2f, -4f}, {3.5f, -1.6f, -3f}, {-2.5f, -0.4f, 5f},
-            {2.5f, -0.8f, 6f}, {0f, -2f, 7f}, {0.5f, -3f, -5f}};
+            {-3f, -1f, 3.5f}, {3f, -1.6f, 3f}, {-1.6f, 0f, 4.5f},
+            {1.6f, -0.4f, 5f}, {0f, -1.4f, -4.5f}, {0f, -3.2f, 2.5f}};
+    /** The middle of each piece and its bottom end, measured from the joint it turns on. */
+    private static final float[] MIDDLE = {4, 4, 6, 6, 6, -4}, BOTTOM = {10, 10, 12, 12, 12, 0};
 
-    /** Armour in the air: it swings in on an arc, spinning straight, with its own little thruster. */
+    /**
+     * Armour in the air, as in the films: each piece rockets in on a curve, top first with its thruster
+     * behind it, swings upright as it brakes, and clamps on with a flash.
+     */
     private void pieces(PlayerModel<AbstractClientPlayer> model, PoseStack pose, MultiBufferSource buffers, int light,
                         AbstractClientPlayer player, float[] progress, float age) {
+        ClientData.Act act = ClientData.act(player);
+        boolean coming = act.type() == Abilities.ANIM_SUIT_UP;
+        float since = ClientData.ticks - act.start() + (age - (int) age);
         for (int i = 0; i < 6; i++) {
             float p = progress[i];
             if (p <= 0) continue;
-            float away = (1 - p) * (1 - p);
             ModelPart[] parts = parts(model, i);
-            double ox = FROM[i][0] * away, oy = FROM[i][1] * away - Mth.sin(p * Mth.PI) * 0.45, oz = FROM[i][2] * away;
+            Vec3 from = new Vec3(FROM[i][0], FROM[i][1], FROM[i][2]);
+            Vec3 turn = new Vec3(from.x * 0.45, -0.1, from.z * 0.2); // the curve bends in close to you
+            double s = 1 - (1 - p) * (1 - p);
+            Vec3 at = from.scale((1 - s) * (1 - s)).add(turn.scale(2 * (1 - s) * s));
+            Vec3 heading = turn.subtract(from).scale(1 - s).add(turn.scale(-s));
+            float upright = Mth.clamp((p - 0.45f) / 0.45f, 0, 1);
+            upright = upright * upright * (3 - 2 * upright);
+
+            float cx = parts[0].x / 16f, cy = (parts[0].y + MIDDLE[i]) / 16f, cz = parts[0].z / 16f;
             pose.pushPose();
-            pose.translate(ox, oy, oz);
-            float px = parts[0].x / 16f, py = parts[0].y / 16f, pz = parts[0].z / 16f;
-            pose.translate(px, py, pz);
-            pose.mulPose(new org.joml.Quaternionf().rotationXYZ(away * 4f, away * (i % 2 == 0 ? 5f : -5f), away * 2f));
-            pose.translate(-px, -py, -pz);
+            pose.translate(at.x, at.y, at.z);
+            pose.translate(cx, cy, cz);
+            if (heading.lengthSqr() > 1.0E-4 && upright < 1) {
+                var aim = new org.joml.Quaternionf().rotationTo(new org.joml.Vector3f(0, -1, 0),
+                        heading.normalize().toVector3f());
+                pose.mulPose(aim.slerp(new org.joml.Quaternionf(), upright));
+            }
+            pose.translate(-cx, -cy, -cz);
             model.setAllVisible(false);
             parts[0].visible = parts[1].visible = true;
             draw(model, pose, buffers, light, Power.hero(player).suit);
-            if (p < 0.97f) {
+            if (p < 0.98f) {
                 pose.pushPose();
                 parts[0].translateAndRotate(pose);
-                Quads.flame(pose, Quads.glow(buffers), new Vec3(0, i == 5 ? 0 : 0.68, 0), new Vec3(0, 1, 0),
-                        0.3 + away * 0.6 + Mth.sin(age * 2.3f + i) * 0.04, 0.17);
+                Quads.fire(pose, buffers, new Vec3(0, BOTTOM[i] / 16f, 0), new Vec3(0, 1, 0),
+                        0.25 + (1 - p) * 0.9, i == 4 ? 0.22 : 0.15, age + i * 3);
                 pose.popPose();
             }
             pose.popPose();
+
+            float locked = since - IronMan.ARRIVE[i];
+            if (coming && p >= 1 && locked >= 0 && locked < 5) { // the flash as it clamps
+                Quads.halo(pose, buffers, new Vec3(cx, cy, cz - 0.15), 0.9 * (1 - locked / 5));
+            }
         }
     }
 
-    /** Blue flames under both hands and both boots. */
+    /** Blue fire under both palms and both boots, and its light on the armour next to it. */
     private static void thrusters(PlayerModel<AbstractClientPlayer> model, PoseStack pose, MultiBufferSource buffers,
                                   AbstractClientPlayer player, float partial, float age) {
         float fast = IronClient.fast(player, partial);
-        var glow = Quads.glow(buffers);
+        model.setAllVisible(false);
+        model.rightArm.visible = model.leftArm.visible = model.rightLeg.visible = model.leftLeg.visible = true;
+        model.rightSleeve.visible = model.leftSleeve.visible = model.rightPants.visible = model.leftPants.visible = true;
+        model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucentEmissive(FIRELIGHT)),
+                Quads.FULL, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
+
         ModelPart[] limbs = {model.rightArm, model.leftArm, model.rightLeg, model.leftLeg};
-        double[] x = {-0.0625, 0.0625, 0, 0}, y = {0.64, 0.64, 0.76, 0.76};
+        double[] x = {-0.0625, 0.0625, 0, 0}, y = {0.62, 0.62, 0.74, 0.74};
         for (int i = 0; i < 4; i++) {
             boolean hand = i < 2;
-            double length = (hand ? 0.34 + fast * 0.25 : 0.5 + fast * 0.55) + Mth.sin(age * 2.4f + i * 1.7f) * 0.05;
+            double length = hand ? 0.45 + fast * 0.35 : 0.75 + fast * 0.85;
             pose.pushPose();
             limbs[i].translateAndRotate(pose);
-            Quads.flame(pose, glow, new Vec3(x[i], y[i], 0), new Vec3(0, 1, 0), length, hand ? 0.17 : 0.23);
+            Quads.fire(pose, buffers, new Vec3(x[i], y[i], 0), new Vec3(0, 1, 0), length, hand ? 0.14 : 0.19,
+                    age + i * 2.3f);
             pose.popPose();
         }
     }
@@ -227,13 +274,22 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
 
         if (IronClient.airborne(player)) {
             float fast = IronClient.fast(player, partialTick);
-            float bob = Mth.sin(age * 0.15f) * 0.05f;
-            float out = Mth.lerp(fast, 0.32f, 0.09f);
-            set(model.rightArm, Mth.lerp(fast, -0.05f, 0.18f) + bob, 0, out);
-            set(model.leftArm, Mth.lerp(fast, -0.05f, 0.18f) - bob, 0, -out);
-            set(model.rightLeg, bob * (1 - fast), 0, Mth.lerp(fast, 0.09f, 0.01f));
-            set(model.leftLeg, Mth.lerp(fast, 0.18f, 0) - bob, 0, -Mth.lerp(fast, 0.09f, 0.01f));
-            model.head.xRot = Mth.clamp(model.head.xRot - lean, -1.3f, 1f); // eyes stay ahead
+            float bob = Mth.sin(age * 0.11f) * 0.045f;
+            // no sneaking or walking shapes in the air: every part back on its joint
+            model.head.setPos(0, 0, 0);
+            model.body.setPos(0, 0, 0);
+            model.rightArm.setPos(-5, 2, 0);
+            model.leftArm.setPos(5, 2, 0);
+            model.rightLeg.setPos(-1.9f, 12, 0);
+            model.leftLeg.setPos(1.9f, 12, 0);
+            set(model.body, 0, 0, 0);
+            // hovering: palms down and a little out, one leg relaxed. Flying: arms swept along your sides.
+            set(model.rightArm, Mth.lerp(fast, -0.2f, 0.22f) + bob, 0, Mth.lerp(fast, 0.45f, 0.1f));
+            set(model.leftArm, Mth.lerp(fast, -0.2f, 0.22f) - bob, 0, -Mth.lerp(fast, 0.45f, 0.1f));
+            set(model.rightLeg, Mth.lerp(fast, -0.08f, 0.04f) + bob * 0.5f, 0, Mth.lerp(fast, 0.08f, 0.015f));
+            set(model.leftLeg, Mth.lerp(fast, 0.16f, 0.04f) - bob * 0.5f, 0, -Mth.lerp(fast, 0.08f, 0.015f));
+            model.head.xRot = Mth.clamp(model.head.xRot - lean, -1.45f, 0.9f); // eyes stay ahead
+            model.head.zRot = 0;
         }
         if (type == Abilities.ANIM_SUIT_UP && !Power.suited(player)) {
             float right = IronClient.window(t, 0, 9, 36, 46), left = IronClient.window(t, 20, 28, 54, 62);
@@ -258,14 +314,29 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
                 set(model.rightLeg, -0.3f * k, 0, 0.14f * k);
                 set(model.leftLeg, 0.35f * k, 0, -0.14f * k);
             }
-        } else if (type == Abilities.ANIM_LAND) { // one knee and a fist to the floor
-            float k = IronClient.window(t, 0, 2, 11, 18);
-            set(model.rightArm, -0.75f * k, 0, -0.2f * k);
-            set(model.leftArm, 0.5f * k, 0, -0.9f * k);
-            set(model.rightLeg, -1.45f * k, 0.15f * k, 0.05f);
-            set(model.leftLeg, 0.85f * k, 0, -0.08f);
-            model.body.xRot = 0.3f * k;
-            model.head.xRot = 0.55f * k;
+        } else if (type == Abilities.ANIM_LASERS) {
+            float k = IronClient.window(t, 0, IronMan.CUT_FROM, IronMan.CUT_TO, IronMan.CUT_LENGTH);
+            set(model.rightArm, 0, 0, Mth.HALF_PI * k);
+            set(model.leftArm, 0, 0, -Mth.HALF_PI * k);
+            set(model.rightLeg, 0, 0, 0.12f * k);
+            set(model.leftLeg, 0, 0, -0.12f * k);
+        } else if (type == Abilities.ANIM_LAND) { // slam down on one knee and a fist, look up, rise
+            float k = IronClient.window(t, 0, 3, 23, 35);
+            float punch = IronClient.window(t, 0, 3, 5, 9);
+            set(model.body, 0.5f * k, 0.1f * k, 0);
+            model.body.setPos(0, 3.2f * k, 0);
+            model.head.setPos(0, 4.2f * k, -0.5f * k);
+            model.rightArm.setPos(-5, 2 + 3.4f * k, -0.5f * k);
+            model.leftArm.setPos(5, 2 + 3.0f * k, 0);
+            set(model.rightArm, (-0.55f - 0.25f * punch) * k, 0, -0.12f * k);
+            set(model.leftArm, 0.75f * k, 0, -1.0f * k);
+            model.rightLeg.setPos(-1.9f, 12, 1.5f * k);
+            model.leftLeg.setPos(1.9f, 12, 4.5f * k);
+            set(model.rightLeg, -1.4f * k, 0.2f * k, 0.08f * k);
+            set(model.leftLeg, 0.95f * k, 0, -0.1f * k);
+            float look = IronClient.window(t, 14, 20, 26, 33);
+            model.head.xRot = Mth.lerp(look, 0.65f * k, -0.2f);
+            model.head.yRot *= 1 - k;
         }
     }
 

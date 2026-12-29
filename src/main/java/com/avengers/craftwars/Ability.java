@@ -9,7 +9,7 @@ public enum Ability {
     FLIGHT("Flight", "flight", "Fly where you look. Sprint to boost.", 10),
     BLASTER("Repulsors", "blaster", "Hold for rapid hand blasts.", 5),
     UNIBEAM("Unibeam", "unibeam", "Charge up, then a laser from the chest.", 300),
-    MISSILES("Micro Missiles", "missiles", "Six homing shoulder missiles.", 200);
+    LASERS("Wrist Lasers", "lasers", "Spin and slice everything around you.", 240);
 
     public final String title, icon, description;
     public final int cooldown; // ticks, 20 = 1 second
