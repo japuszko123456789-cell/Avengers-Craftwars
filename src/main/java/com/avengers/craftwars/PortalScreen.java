@@ -85,12 +85,9 @@ public class PortalScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        if (started < 0) {
-            started = Util.getMillis() + PAUSE;
-            com.mojang.logging.LogUtils.getLogger().info("MINIGAME {}", keys.toLowerCase());
-        }
+        if (started < 0) started = Util.getMillis() + PAUSE; // the clock starts once you can see it
         if (!over && time() > APPROACH + LATE) finish(false);
-        if (over && Util.getMillis() - finishedAt > 450) {
+        if (over && Util.getMillis() - finishedAt > (won ? 450 : 900)) {
             onClose();
             return;
         }
