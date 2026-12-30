@@ -30,7 +30,7 @@ A player uses the first four abilities on the ability keys (R, V, G, Z). A boss 
 ## Ability fields
 `id`, `name`, `type`, `anim`, `length`, `windup`, `cooldown` (ticks, 20 = 1 s), `damage`, `range`,
 `radius`, `count`, `speed`, `knockback`, `lift`, `duration`, `particle`, `sound`, `summon`,
-`break_damage`, `min_phase` (1 to 3), `ultimate`.
+`break_damage`, `min_phase` (1 to 3), `ultimate`, `lightning`.
 
 Types: `melee`, `projectile`, `area`, `zones` (delayed circles on the ground), `beam`, `summon`, `grab`,
 `teleport`, `dash`, `flight`, `buff`.
@@ -40,3 +40,8 @@ Types: `melee`, `projectile`, `area`, `zones` (delayed circles on the ground), `
 * `/craftwars boss <id> duel|squad|raid` (operators)
 * `/craftwars boss clear`, `/craftwars list`
 * `/reload` rereads definitions, `F3+T` rereads models, animations and textures
+
+## Skins
+`doctor_strange`, `thor`, `captain_america`, `hulk`, `doctor_doom` and `doom_bot` use the `humanoid` model,
+which takes a normal 64x64 Minecraft skin (4 pixel arms). Replace `textures/roster/<id>.png`.
+The shipped textures are plain one-colour placeholders.
