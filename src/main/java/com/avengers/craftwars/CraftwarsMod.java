@@ -23,6 +23,8 @@ public class CraftwarsMod {
             () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.SPIDERMAN, false));
     public static final RegistryObject<Item> IRON_SYRINGE = ITEMS.register("ironman_syringe",
             () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.IRONMAN, false));
+    public static final RegistryObject<Item> STRANGE_SYRINGE = ITEMS.register("doctorstrange_syringe",
+            () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.DOCTOR_STRANGE, false));
     public static final RegistryObject<Item> EMPTY_SYRINGE = ITEMS.register("empty_syringe",
             () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.SPIDERMAN, true));
 
@@ -33,6 +35,7 @@ public class CraftwarsMod {
             .displayItems((params, out) -> {
                 out.accept(SYRINGE.get());
                 out.accept(IRON_SYRINGE.get());
+                out.accept(STRANGE_SYRINGE.get());
                 out.accept(EMPTY_SYRINGE.get());
             })
             .build());

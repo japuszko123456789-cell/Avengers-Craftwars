@@ -68,7 +68,8 @@ public class Hud implements IGuiOverlay {
             float press = Math.max(0, 1 - (time - usedAt[i]) / 5f);
             boolean active = a == Ability.SWING && ClientData.SWINGS.containsKey(mc.player.getUUID())
                     || a == Ability.BARRIER && ClientData.TETHERS.containsKey(mc.player.getUUID())
-                    || a == Ability.FLIGHT && Power.flying(mc.player);
+                    || a == Ability.FLIGHT && Power.flying(mc.player)
+                    || a == Ability.LEVITATE && mc.player.getAbilities().flying;
 
             g.pose().pushPose();
             g.pose().translate(x + SLOT / 2f, slotY + SLOT / 2f - (active ? 2 : 0), 0);
@@ -92,16 +93,16 @@ public class Hud implements IGuiOverlay {
 
         // guide panel above the slots: mask on top, suit underneath
         boolean suited = Power.suited(mc.player);
-        boolean iron = hero == Hero.IRONMAN;
+        boolean iron = hero == Hero.IRONMAN, hasMask = hero != Hero.DOCTOR_STRANGE;
         String suit = "[" + name(ClientSetup.SUIT) + "] " + (iron ? suited ? "Send suit away" : "Call suit"
                 : suited ? "Take off suit" : "Put on suit");
         String mask = "[" + name(ClientSetup.MASK) + "] " + (iron
                 ? Power.masked(mc.player) ? "Open faceplate" : "Close faceplate"
                 : Power.masked(mc.player) ? "Take off mask" : "Put on mask");
-        int bottom = slotY - 5, top = bottom - (suited ? 21 : 12);
+        int bottom = slotY - 5, top = bottom - (suited && hasMask ? 21 : 12);
         g.fill(left0, top - 1, width - 4, bottom + 1, 0xE02A0E4A);
         g.fill(left0 + 1, top, width - 5, bottom, 0xD8100818);
-        if (suited) small(g, font, mask, left0 + 4, top + 3, GRAY_BLUE);
+        if (suited && hasMask) small(g, font, mask, left0 + 4, top + 3, GRAY_BLUE);
         small(g, font, suit, left0 + 4, bottom - 9, GRAY_PURPLE);
         g.pose().popPose();
 

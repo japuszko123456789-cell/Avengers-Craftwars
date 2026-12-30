@@ -36,12 +36,10 @@ Types: `melee`, `projectile`, `area`, `zones` (delayed circles on the ground), `
 `teleport`, `dash`, `flight`, `buff`.
 
 ## In game
-* `K` opens the character screen, or `/craftwars character <id>` / `none`
-* `/craftwars boss <id> duel|squad|raid` (operators)
-* `/craftwars boss clear`, `/craftwars list`
+* `K` opens the character screen
 * `/reload` rereads definitions, `F3+T` rereads models, animations and textures
 
 ## Skins
-`doctor_strange`, `thor`, `captain_america`, `hulk`, `doctor_doom` and `doom_bot` use the `humanoid` model,
+`thor`, `captain_america`, `hulk`, `doctor_doom` and `doom_bot` use the `humanoid` model,
 which takes a normal 64x64 Minecraft skin (4 pixel arms). Replace `textures/roster/<id>.png`.
 The shipped textures are plain one-colour placeholders.

@@ -77,7 +77,8 @@ public class AbilityScreen extends Screen {
         int flags = powered ? Power.flags(minecraft.player) : 0;
         boolean suitOff = (flags & Power.SUIT_OFF) != 0;
         mask.active = powered && !suitOff;
-        boolean iron = hero() == Hero.IRONMAN;
+        boolean iron = hero() == Hero.IRONMAN, strange = hero() == Hero.DOCTOR_STRANGE;
+        mask.visible = !strange;
         mask.setMessage(Component.literal(iron ? (flags & Power.MASK_OFF) != 0 ? "Close face" : "Open face"
                 : (flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
         suit.setMessage(Component.literal(suitOff ? "Suit on" : "Suit off"));
@@ -89,7 +90,7 @@ public class AbilityScreen extends Screen {
         if (time < 0.25f) return;
 
         g.blit(new net.minecraft.resources.ResourceLocation(CraftwarsMod.ID, "textures/gui/hero_"
-                + (iron ? "ironman" : "spiderman") + ".png"),
+                + hero().suit.getPath().substring(hero().suit.getPath().lastIndexOf('/') + 1)),
                 left + 8, top + 4, 24, 24, 0f, 0f, 45, 45, 45, 45);
         label(g, hero().title, left + 36, top + 8, 0x303030);
         label(g, powered ? "Powers active" : "Use the syringe to get powers", left + 36, top + 18,
@@ -135,7 +136,8 @@ public class AbilityScreen extends Screen {
         }
         String info = slots[selected].description;
         label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 55, 0x303030);
-        String tip = iron ? "Flight: Space up, Shift down" : "Swing: scroll to change web length";
+        String tip = strange ? "Levitation: Space up, Shift down"
+                : iron ? "Flight: Space up, Shift down" : "Swing: scroll to change web length";
         label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 68, 0x606060);
         super.render(g, mouseX, mouseY, partialTick);
     }

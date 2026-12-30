@@ -48,6 +48,7 @@ public class ServerEvents {
         }
         Webs.releaseAll(player);
         IronMan.stop(player);
+        Strange.stop(player);
     }
 
     /** Your hands are on the web: no items while swinging (either side of the game). */
@@ -83,6 +84,7 @@ public class ServerEvents {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         SWINGING.remove(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer p) Strange.stop(p);
     }
 
     private final Map<UUID, Dodged> dodges = new HashMap<>();
@@ -93,6 +95,7 @@ public class ServerEvents {
         Abilities.tick();
         IronMan.tick(event.getServer());
         Webs.tick(event.getServer());
+        Strange.tick(event.getServer());
         for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) sense(p);
     }
 
@@ -142,6 +145,12 @@ public class ServerEvents {
             event.setCanceled(true);
             return;
         }
+        if (event.getEntity() instanceof ServerPlayer player
+                && Strange.blocks(player, event.getSource().getDirectEntity(), event.getSource().getSourcePosition())) {
+            if (event.getSource().getDirectEntity() instanceof Projectile shot) shot.discard();
+            event.setCanceled(true);
+            return;
+        }
         // Arrows glance off the Iron Man suit (refusing the damage makes the game bounce them)
         if (event.getEntity() instanceof ServerPlayer player && Power.isIron(player) && Power.suited(player)
                 && event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow) {
@@ -168,6 +177,7 @@ public class ServerEvents {
         Abilities.reset();
         IronMan.reset();
         Webs.reset();
+        Strange.reset();
         dodges.clear();
         SWINGING.clear();
     }
@@ -181,14 +191,20 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) IronMan.stop(p);
+        if (event.getEntity() instanceof ServerPlayer p) {
+            IronMan.stop(p);
+            Strange.stop(p);
+        }
         refresh(event.getEntity());
     }
 
     @SubscribeEvent
     public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         SWINGING.remove(event.getEntity().getUUID());
-        if (event.getEntity() instanceof ServerPlayer p) IronMan.stop(p);
+        if (event.getEntity() instanceof ServerPlayer p) {
+            IronMan.stop(p);
+            Strange.stop(p);
+        }
         refresh(event.getEntity());
     }
 
@@ -213,6 +229,6 @@ public class ServerEvents {
     @SubscribeEvent
     public void onFall(LivingFallEvent event) {
         if (event.getEntity() instanceof Player player && (Power.isSpider(player)
-                || Power.isIron(player) && Power.suited(player))) event.setCanceled(true);
+                || Power.isIron(player) && Power.suited(player) || Power.isStrange(player))) event.setCanceled(true);
     }
 }
