@@ -133,7 +133,7 @@ public final class Strange {
         if (PLAYING.getOrDefault(p.getUUID(), 0L) > now || PORTALS.containsKey(p.getUUID())) return false;
         // keys that no ability or basic Minecraft action uses, so a late press does nothing
         List<Character> pool = new ArrayList<>();
-        for (char c : "JKUIOYXB".toCharArray()) pool.add(c);
+        for (char c : "JUIOYXB".toCharArray()) pool.add(c);
         Collections.shuffle(pool);
         StringBuilder keys = new StringBuilder();
         for (int i = 0; i < 4; i++) keys.append(pool.get(i));
