@@ -241,7 +241,7 @@ public final class Casting {
                     Vec3 end = caster.getEyePosition().add(caster.getLookAngle().scale(s.range));
                     HitResult wall = level.clip(new ClipContext(caster.getEyePosition(), end,
                             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
-                    dest = wall.getLocation().subtract(caster.getLookAngle().scale(0.6)).subtract(0, 1, 0);
+                    dest = landing(caster, wall);
                 }
                 level.sendParticles(ParticleTypes.PORTAL, caster.getX(), caster.getY() + 1, caster.getZ(), 40, 0.3, 0.8, 0.3, 0.3);
                 if (level.noCollision(caster, caster.getBoundingBox().move(dest.subtract(caster.position())))) {
@@ -269,6 +269,21 @@ public final class Casting {
             case BEAM, FLIGHT -> {
             }
         }
+    }
+
+    /** A spot with room to stand, at or just short of what the caster is pointing at. */
+    private static Vec3 landing(LivingEntity caster, HitResult hit) {
+        Vec3 end = hit.getLocation(), back = caster.getLookAngle().scale(-1);
+        for (double step = 0; step <= 3; step += 0.5) {
+            Vec3 p = end.add(back.scale(step));
+            for (double up : new double[]{0, -1, 0.5, 1}) {
+                Vec3 spot = p.add(0, up, 0);
+                if (caster.level().noCollision(caster, caster.getBoundingBox().move(spot.subtract(caster.position())))) {
+                    return spot;
+                }
+            }
+        }
+        return caster.position();
     }
 
     private static void sustain(Cast c) {
