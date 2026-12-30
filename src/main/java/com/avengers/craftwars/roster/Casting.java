@@ -10,6 +10,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -380,6 +382,14 @@ public final class Casting {
             z.level.sendParticles(ParticleTypes.EXPLOSION, z.at.x, z.at.y + 0.5, z.at.z, 3, z.skill.radius / 3, 0.3, z.skill.radius / 3, 0);
             z.level.sendParticles(particle(z.skill), z.at.x, z.at.y + 1, z.at.z, 30, 0.4, 1.2, 0.4, 0.05);
             z.level.playSound(null, z.at.x, z.at.y, z.at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 0.8f, 1.3f);
+            if (z.skill.lightning) { // for show only: no fire, the damage is the ability's own
+                LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(z.level);
+                if (bolt != null) {
+                    bolt.moveTo(z.at);
+                    bolt.setVisualOnly(true);
+                    z.level.addFreshEntity(bolt);
+                }
+            }
             it.remove();
         }
     }

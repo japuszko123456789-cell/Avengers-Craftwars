@@ -1,0 +1,73 @@
+{
+ "name": "Thor",
+ "faction": "hero",
+ "boss": true,
+ "selectable": true,
+ "model": "avengerscraftwars:humanoid",
+ "texture": "avengerscraftwars:textures/roster/thor.png",
+ "health": 44,
+ "armor": 8,
+ "equipment": [
+  {
+   "slot": "mainhand",
+   "item": "minecraft:iron_axe",
+   "name": "Thunder Hammer",
+   "damage": 11
+  }
+ ],
+ "abilities": [
+  {
+   "id": "flight",
+   "name": "Storm Flight",
+   "type": "flight",
+   "anim": "cast",
+   "length": 10,
+   "windup": 0,
+   "cooldown": 10
+  },
+  {
+   "id": "hammer",
+   "name": "Hammer Throw",
+   "type": "projectile",
+   "anim": "throw",
+   "length": 16,
+   "windup": 7,
+   "cooldown": 40,
+   "damage": 10,
+   "range": 32,
+   "speed": 1.8,
+   "knockback": 1.2,
+   "particle": "minecraft:electric_spark"
+  },
+  {
+   "id": "slam",
+   "name": "Thunder Slam",
+   "type": "area",
+   "anim": "slam",
+   "length": 30,
+   "windup": 16,
+   "cooldown": 140,
+   "damage": 11,
+   "radius": 6,
+   "lift": 0.7,
+   "particle": "minecraft:electric_spark"
+  },
+  {
+   "id": "storm",
+   "name": "Call Lightning",
+   "type": "zones",
+   "anim": "slam",
+   "length": 30,
+   "windup": 14,
+   "cooldown": 300,
+   "damage": 12,
+   "radius": 2.5,
+   "range": 18,
+   "count": 5,
+   "duration": 20,
+   "particle": "minecraft:electric_spark",
+   "lightning": true,
+   "ultimate": true
+  }
+ ]
+}

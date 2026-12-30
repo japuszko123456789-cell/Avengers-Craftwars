@@ -15,25 +15,28 @@ gradle runClient > client.log 2>&1 &
 for i in $(seq 120); do grep -q 'Dev joined the game' server.log && break; sleep 5; done
 sleep 40
 W=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $W; xdotool mousemove 960 540; sleep 1
-r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "gamemode creative Dev" "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 5" "item replace entity Dev hotbar.0 with avengerscraftwars:ironman_syringe"
-sleep 3; for i in 1 2 3; do r "kill @e[type=slime]"; sleep 2; done
-r "kill @e[type=!player]" "item replace entity Dev hotbar.0 with minecraft:air"; r "craftwars list"
+r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "kill @e[type=!player]" "craftwars list"
+r "gamemode creative Dev" "tp Dev 0.5 -60 0.5 0 5"
 tap k; sleep 1.5; shot 01_select; tap Escape; sleep 0.5
-r "execute as Dev run craftwars character avengerscraftwars:training_golem" "gamemode survival Dev" "tp Dev 0.5 -60 0.5 0 8"; sleep 2; r "data get entity Dev Health"
-tap F5; sleep 1; shot 02_player_back; tap F5; sleep 0.8; shot 03_player_front; tap F5; sleep 0.5
-r "summon husk 0.5 -60 3 {NoAI:1b}"; sleep 1; sleep 0.3; tap r; sleep 0.3; shot 04_punch; sleep 1.5; r "data get entity @e[type=husk,limit=1] Health"
-tap v; sleep 0.9; shot 05_slam; sleep 2; r "data get entity @e[type=husk,limit=1] Health"
-tap g; sleep 1.0; shot 06_sigils; sleep 3; tap z; sleep 1.5; shot 07_drones; r "execute as @e[type=avengerscraftwars:character] run data get entity @s Character"
-r "execute as Dev run craftwars character none"; sleep 1; r "data get entity Dev Health"; r "data get entity Dev Inventory"; r "data get entity Dev Attributes"
-r "kill @e[type=!player]"; tap F5; tap F5; sleep 1
-r "tp Dev 0.5 -60 0.5 0 -5" "effect give Dev minecraft:resistance 600 3 true" "effect give Dev minecraft:regeneration 600 3 true"
-r "execute as Dev at @s run craftwars boss avengerscraftwars:training_golem duel"; sleep 2; shot 08_boss_a; sleep 1.5; shot 09_boss_b
-r "data get entity @e[type=avengerscraftwars:character,limit=1] Health"; sleep 2; shot 10_boss_c; sleep 3; shot 11_boss_d
-r "data merge entity @e[type=avengerscraftwars:character,limit=1] {Health:100f}"; sleep 1.5; shot 12_phase; sleep 4; shot 13_fight
-r "data merge entity @e[type=avengerscraftwars:character,limit=1] {Health:40f}"; sleep 3; shot 14_phase3; sleep 4; shot 15_fight
-r "data get entity Dev Health"; r "kill @e[type=avengerscraftwars:character]"; sleep 3; r "kill @e[type=!player]"
-# a still boss to look at: its standing pose, a move and its death
-r "tp Dev 0.5 -60 0.5 0 5"; r "execute as Dev at @s run craftwars boss avengerscraftwars:training_golem duel"; r "data merge entity @e[type=avengerscraftwars:character,limit=1] {NoAI:1b}"; sleep 2; shot 16_still
-r "kill @e[type=avengerscraftwars:character]"; sleep 0.6; shot 17_death_a; sleep 0.8; shot 18_death_b
+husk() { r "kill @e[type=!player]"; sleep 0.5; r "tp Dev 0.5 -60 0.5 0 8" "summon husk 0.5 -60 $1 {NoAI:1b,Health:200f,Attributes:[{Name:\"generic.max_health\",Base:200}]}"; sleep 1; }
+hp() { r "data get entity @e[type=husk,limit=1] Health"; }
+for c in doctor_strange thor captain_america hulk doctor_doom; do
+  r "gamemode survival Dev" "effect give Dev minecraft:resistance 600 4 true" "execute as Dev run craftwars character avengerscraftwars:$c" "tp Dev 0.5 -60 0.5 0 8"; sleep 2
+  r "data get entity Dev Health"
+  tap F5; sleep 1; shot ${c}_back; tap F5; sleep 1; shot ${c}_front; tap F5; sleep 0.5
+  for k in r v g z; do
+    husk 4; [ $k = r ] && husk 3
+    tap $k; sleep 0.5; shot ${c}_${k}; sleep 2.5; hp; r "data get entity Dev Pos" "data get entity Dev abilities.flying"
+    case $c$k in doctor_strangr|doctor_stranger|thorr|doctor_doomr) sleep 1; tap r; sleep 1;; esac
+  done
+  tap F5; tap F5; sleep 1; tap r; sleep 0.5; shot ${c}_front_move; sleep 2; tap F5
+done
+r "execute as Dev run craftwars character none" "data get entity Dev Health" "data get entity Dev Inventory"
+for b in doctor_strange thor doctor_doom; do
+  r "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 0" "effect give Dev minecraft:resistance 600 4 true" "effect give Dev minecraft:regeneration 600 3 true"
+  r "execute as Dev at @s run craftwars boss avengerscraftwars:$b duel"; sleep 3; shot boss_${b}_1
+  r "data merge entity @e[type=avengerscraftwars:character,limit=1] {Health:40f}"; sleep 4; shot boss_${b}_2; sleep 5; shot boss_${b}_3; sleep 6; shot boss_${b}_4
+  r "data get entity Dev Health"; r "kill @e[type=avengerscraftwars:character]"; sleep 3
+done
 r "stop"; sleep 10
 pkill java; true

@@ -26,7 +26,7 @@ public final class CharacterDef {
         public final AbilityType type;
         public final int length, windup, cooldown, count, duration, minPhase;
         public final float damage, range, radius, speed, knockback, lift, breakDamage;
-        public final boolean ultimate;
+        public final boolean ultimate, lightning;
 
         Skill(JsonObject o) {
             id = GsonHelper.getAsString(o, "id");
@@ -47,6 +47,7 @@ public final class CharacterDef {
             lift = GsonHelper.getAsFloat(o, "lift", 0.3f);
             breakDamage = GsonHelper.getAsFloat(o, "break_damage", 12);
             ultimate = GsonHelper.getAsBoolean(o, "ultimate", false);
+            lightning = GsonHelper.getAsBoolean(o, "lightning", false);
             summon = GsonHelper.getAsString(o, "summon", "");
             particle = GsonHelper.getAsString(o, "particle", "minecraft:crit");
             sound = GsonHelper.getAsString(o, "sound", "");

@@ -1,0 +1,70 @@
+{
+ "name": "Captain America",
+ "faction": "hero",
+ "boss": true,
+ "selectable": true,
+ "model": "avengerscraftwars:humanoid",
+ "texture": "avengerscraftwars:textures/roster/captain_america.png",
+ "health": 36,
+ "armor": 10,
+ "speed": 1.15,
+ "equipment": [
+  {
+   "slot": "mainhand",
+   "item": "minecraft:iron_sword",
+   "name": "Baton",
+   "damage": 8
+  }
+ ],
+ "abilities": [
+  {
+   "id": "charge",
+   "name": "Charge",
+   "type": "dash",
+   "anim": "punch",
+   "length": 16,
+   "windup": 4,
+   "cooldown": 70,
+   "damage": 8,
+   "range": 12,
+   "speed": 1.2,
+   "knockback": 1.3
+  },
+  {
+   "id": "disc",
+   "name": "Shield Throw",
+   "type": "projectile",
+   "anim": "throw",
+   "length": 16,
+   "windup": 7,
+   "cooldown": 40,
+   "damage": 9,
+   "range": 28,
+   "speed": 1.6,
+   "particle": "minecraft:crit"
+  },
+  {
+   "id": "bash",
+   "name": "Shield Bash",
+   "type": "melee",
+   "anim": "punch",
+   "length": 16,
+   "windup": 7,
+   "cooldown": 30,
+   "damage": 9,
+   "range": 3.5,
+   "knockback": 1.8
+  },
+  {
+   "id": "guard",
+   "name": "Stand Firm",
+   "type": "buff",
+   "anim": "phase",
+   "length": 20,
+   "windup": 6,
+   "cooldown": 400,
+   "damage": 8,
+   "duration": 140
+  }
+ ]
+}
