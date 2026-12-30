@@ -131,9 +131,9 @@ public final class Strange {
     private static boolean startGame(ServerPlayer p) {
         long now = p.server.getTickCount();
         if (PLAYING.getOrDefault(p.getUUID(), 0L) > now || PORTALS.containsKey(p.getUUID())) return false;
-        // keys that no ability uses, so a held one cannot count by accident
+        // keys that no ability or basic Minecraft action uses, so a late press does nothing
         List<Character> pool = new ArrayList<>();
-        for (char c : "QEFJKLTYUXCB".toCharArray()) pool.add(c);
+        for (char c : "JKUIOYXB".toCharArray()) pool.add(c);
         Collections.shuffle(pool);
         StringBuilder keys = new StringBuilder();
         for (int i = 0; i < 4; i++) keys.append(pool.get(i));

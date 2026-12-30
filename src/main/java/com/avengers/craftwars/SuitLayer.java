@@ -81,7 +81,19 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         boolean mask = Power.masked(player);
         model.hat.visible = mask || player.isModelPartShown(PlayerModelPart.HAT);
         boolean open = Power.isIron(player) && suit && !mask;
-        if (pieces == null || pieces[5] < 1) {
+        if (suit && Power.isStrange(player)) {
+            // his suit has no head of its own: your face stays, with the collar over it
+            draw(model, pose, buffers, light, skin);
+            pose.pushPose();
+            float x = model.head.x / 16f, y = model.head.y / 16f, z = model.head.z / 16f;
+            pose.translate(x, y, z);
+            pose.scale(1.05f, 1.05f, 1.05f);
+            pose.translate(-x, -y, -z);
+            model.head.visible = false;
+            model.hat.visible = true;
+            draw(model, pose, buffers, light, Power.hero(player).suit);
+            pose.popPose();
+        } else if (pieces == null || pieces[5] < 1) {
             if (open) model.hat.visible = false; // your own face, without your hat poking through
             draw(model, pose, buffers, light, mask ? Power.hero(player).suit : skin);
         }
