@@ -37,4 +37,10 @@ sleep 1.2; shot 04_portal; r "data get entity Dev Pos"
 tap F5; sleep 0.5; shot 05_portal_behind; tap F5; tap F5
 xdotool keydown w; sleep 1.5; xdotool keyup w; sleep 8; shot 06_arrived; r "data get entity Dev Pos" "data get entity Dev Health"
 r "stop"; sleep 10
-pkill java; true
+pkill -9 java
+ls -l client.log server.log > sizes.txt
+for f in client.log server.log; do
+  cut -c1-220 $f | sed 's/^\[[0-9:]*\]//' | head -n 300000 | sort | uniq -c | sort -rn | head -40 >> top.txt
+  { head -n 2500 $f; echo ......; tail -n 1500 $f; } | cut -c1-400 > $f.cut; mv $f.cut $f
+done
+true
