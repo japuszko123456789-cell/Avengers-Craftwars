@@ -9,7 +9,11 @@ public enum Ability {
     FLIGHT("Flight", "flight", "Fly where you look. Sprint to boost.", 10),
     BLASTER("Repulsors", "blaster", "Fires a small laser bolt from your palm.", 24),
     UNIBEAM("Unibeam", "unibeam", "Charge up, then a laser from the chest.", 300),
-    LASERS("Wrist Lasers", "lasers", "Spin and slice everything around you.", 240);
+    LASERS("Wrist Lasers", "lasers", "Spin and slice everything around you.", 240),
+    LEVITATE("Levitation", "levitate", "The cloak lifts you. Press again to land.", 20),
+    SHIELD("Mystic Shield", "shield", "Blocks all attacks from the front.", 300),
+    WHIP("Eldritch Whip", "whip", "Lash a target, drag it in and fling it.", 160),
+    PORTAL("Sling Ring", "portal", "Hit 4 keys to open a far-off portal.", 600);
 
     public final String title, icon, description;
     public final int cooldown; // ticks, 20 = 1 second

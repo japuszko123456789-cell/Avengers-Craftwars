@@ -61,12 +61,18 @@ public final class Abilities {
             case SHOT -> volley(player, null, false);
             case COCOON -> cocoon(player);
             case CALL, FLIGHT, BLASTER, UNIBEAM, LASERS -> IronMan.use(player, ability);
+            case LEVITATE, SHIELD, WHIP, PORTAL -> Strange.use(player, ability);
             default -> false;
         };
         if (used) {
             READY_AT.put(key, now + ability.cooldown);
             Network.to(player, new Network.Cooldown(id, ability.cooldown));
         }
+    }
+
+    static void cooldown(ServerPlayer player, Ability ability, int ticks) {
+        READY_AT.put(player.getUUID() + ":" + ability.ordinal(), (long) player.server.getTickCount() + ticks);
+        Network.to(player, new Network.Cooldown(ability.ordinal(), ticks));
     }
 
     private static void say(ServerPlayer player, String text) {

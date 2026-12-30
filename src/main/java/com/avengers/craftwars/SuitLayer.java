@@ -239,6 +239,8 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
                 set(model.leftLeg, -0.8f + speed * 0.5f - sway, 0.1f, -0.1f);
             }
             model.head.xRot = Mth.clamp(model.head.xRot - 0.4f, -1, 0.3f);
+        } else if (Power.isStrange(player)) {
+            if (act != null) strangePose(model, act, ClientData.ticks - act.start() + partialTick);
         } else if (act != null) {
             float t = ClientData.ticks - act.start() + partialTick;
             float aimX = -Mth.HALF_PI + model.head.xRot;
@@ -264,6 +266,26 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             ModelPart main = Hands.mainRight(player) ? model.rightArm : model.leftArm;
             set(main, -0.9f, 0, 0);
         }
+    }
+
+    /** Arms for his spells; they ease in and out. */
+    private static void strangePose(PlayerModel<AbstractClientPlayer> model, ClientData.Act act, float t) {
+        float k = IronClient.window(t, 0, 5, act.length() - 6, act.length());
+        float aim = -Mth.HALF_PI + model.head.xRot;
+        if (act.type() == Strange.ANIM_WHIP) {
+            arm(model.rightArm, k, aim + Mth.sin(t * 0.5f) * 0.2f, model.head.yRot, 0);
+            arm(model.leftArm, k, -0.6f, 0.3f, -0.5f);
+        } else if (act.type() == Strange.ANIM_SHIELD) {
+            arm(model.rightArm, k, aim, -0.35f, 0);
+            arm(model.leftArm, k, aim, 0.35f, 0);
+        } else if (act.type() == Strange.ANIM_PORTAL) { // one hand held out, the other circles
+            arm(model.leftArm, k, aim, 0.15f, 0);
+            arm(model.rightArm, k, aim + Mth.sin(t * 0.7f) * 0.4f, Mth.cos(t * 0.7f) * 0.4f - 0.15f, 0);
+        }
+    }
+
+    private static void arm(ModelPart part, float k, float x, float y, float z) {
+        set(part, Mth.lerp(k, part.xRot, x), Mth.lerp(k, part.yRot, y), Mth.lerp(k, part.zRot, z));
     }
 
     private static void ironPose(PlayerModel<AbstractClientPlayer> model, AbstractClientPlayer player,

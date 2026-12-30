@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "10", "10"::equals, "10"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "11", "11"::equals, "11"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -37,7 +37,9 @@ public final class Network {
     public record Tether(UUID player, boolean on, Vec3 point) {}
     public record Wrap(int entity, int hits) {}
     public record Blast(int shooter, int bolt, Vec3 to, boolean rightHand, boolean stop) {}
+    public record PortalGame(String keys) {}
     // client to server
+    public record PortalResult(boolean won) {}
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
     public record Toggle(int flag) {}
@@ -128,6 +130,10 @@ public final class Network {
                 },
                 b -> new Blast(b.readVarInt(), b.readVarInt(), vec(b), b.readBoolean(), b.readBoolean()),
                 m -> ClientData.blast(m));
+        toClient(PortalGame.class, (m, b) -> b.writeUtf(m.keys()), b -> new PortalGame(b.readUtf()),
+                m -> PortalScreen.open(m));
+        toServer(PortalResult.class, (m, b) -> b.writeBoolean(m.won()), b -> new PortalResult(b.readBoolean()),
+                (p, m) -> Strange.result(p, m.won()));
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
                 (p, m) -> Abilities.use(p, m.ability()));
         toServer(SwingInput.class, (m, b) -> { b.writeBoolean(m.on()); vec(b, m.anchor()); },
@@ -155,7 +161,8 @@ public final class Network {
                 return;
             }
             if ((Power.isSpider(p) || Power.isIron(p) && Power.suited(p))
-                    && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)) {
+                    && (m.flag() == Power.MASK_OFF || m.flag() == Power.SUIT_OFF)
+                    || Power.isStrange(p) && m.flag() == Power.SUIT_OFF) { // no mask to take off
                 Power.setFlags(p, Power.flags(p) ^ m.flag());
                 sync(p);
                 boolean on = (Power.flags(p) & m.flag()) == 0;

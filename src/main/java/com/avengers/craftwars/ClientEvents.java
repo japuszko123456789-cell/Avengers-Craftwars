@@ -638,7 +638,7 @@ public final class ClientEvents {
 
         float partial = event.getPartialTick();
         arm(player, true, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
-        if (swinging || climbing || (acting && act.type() != Abilities.ANIM_BARRIER)) {
+        if (swinging || climbing || (acting && act.type() != Abilities.ANIM_BARRIER && act.type() != Strange.ANIM_WHIP)) {
             arm(player, false, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         }
     }

@@ -9,7 +9,9 @@ import net.minecraft.resources.ResourceLocation;
  */
 public enum Hero {
     SPIDERMAN("Spider-Man", "spiderman", new Ability[]{Ability.SWING, Ability.BARRIER, Ability.SHOT, Ability.COCOON}),
-    IRONMAN("Iron Man", "ironman", new Ability[]{Ability.FLIGHT, Ability.BLASTER, Ability.UNIBEAM, Ability.LASERS});
+    IRONMAN("Iron Man", "ironman", new Ability[]{Ability.FLIGHT, Ability.BLASTER, Ability.UNIBEAM, Ability.LASERS}),
+    DOCTOR_STRANGE("Doctor Strange", "doctorstrange",
+            new Ability[]{Ability.LEVITATE, Ability.SHIELD, Ability.WHIP, Ability.PORTAL});
 
     public final String title;
     public final ResourceLocation suit;

@@ -41,6 +41,14 @@ public final class Hands {
             }
             return new Vec3(side * 0.56, -0.4, -0.85);
         }
+        if (Power.isStrange(p) && act != null) {
+            double t = ClientData.ticks - act.start() + partial;
+            if (act.type() == Strange.ANIM_PORTAL && right) {
+                return new Vec3(0.28 + Math.cos(t * 0.7) * 0.14, -0.24 + Math.sin(t * 0.7) * 0.14, -0.75);
+            }
+            // held low and wide for the shield so you can still see
+            return act.type() == Strange.ANIM_SHIELD ? new Vec3(side * 0.55, -0.42, -0.8) : new Vec3(side * 0.34, -0.3, -0.75);
+        }
         if (point == null && act == null && right == mainRight(p) && ClientData.holdsLead(p)) {
             return new Vec3(side * 0.36, -0.32, -0.75);
         }
