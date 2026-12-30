@@ -38,7 +38,7 @@ for k in keys:
     print('sent', k, wait('PRESS', 1))
     at = pressed + 1.75
 PY
-for attempt in 1 2 3; do python3 /tmp/win.py | tee -a rcon.log; sleep 1; grep -q 'Portal open' client.log && break; sleep 11; done
+python3 /tmp/win.py | tee -a rcon.log; sleep 1
 shot 04_portal; r "data get entity Dev Pos"; tap F5; sleep 0.6; shot 05_portal_behind; tap F5; tap F5
 xdotool keydown w; sleep 1.2; xdotool keyup w; sleep 8; shot 06_arrived; r "data get entity Dev Pos" "data get entity Dev Health"
 r "stop"; sleep 10
