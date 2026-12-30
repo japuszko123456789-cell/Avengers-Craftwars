@@ -66,6 +66,7 @@ public class PortalScreen extends Screen {
         if (started < 0) return true;
         long t = time();
         if (t < 0) return true; // between two keys
+        com.mojang.logging.LogUtils.getLogger().info("PRESS {} want {} t={}", pressed, keys.charAt(index), t);
         if (pressed != keys.charAt(index) || t < APPROACH - EARLY || t > APPROACH + LATE) {
             finish(false);
             return true;

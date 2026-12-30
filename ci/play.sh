@@ -18,24 +18,29 @@ W=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $W; xdotoo
 r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon" "weather clear" "kill @e[type=!player]"
 r "gamemode survival Dev" "tp Dev 0.5 -60 0.5 0 5" "item replace entity Dev hotbar.0 with avengerscraftwars:doctorstrange_syringe"
 sleep 4; click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air"; tap m; sleep 1
-tap F5; sleep 1; shot 01_back; tap F5; sleep 1; shot 02_front; tap h; sleep 2; shot 03_menu; tap Escape; sleep 0.5; tap F5; sleep 0.5
-r "kill @e[type=!player]" "tp Dev 0.5 -60 0.5 0 8" "summon husk 0.5 -60 3 {PersistenceRequired:1b}"; tap v; sleep 3.5; r "data get entity Dev Health"; sleep 4; r "data get entity Dev Health"
-r "kill @e[type=!player]" "effect give Dev minecraft:instant_health 1 5" "tp Dev 0.5 -60 0.5 0 5"; sleep 3
-n=$(grep -c MINIGAME client.log); tap z
-for i in $(seq 200); do [ $(grep -c MINIGAME client.log) -gt $n ] && break; sleep 0.02; done
-keys=$(grep MINIGAME client.log | tail -1 | awk '{print $NF}'); echo keys $keys
-python3 - "$keys" <<'PY'
-import subprocess, sys, time
-next_press = time.time() + 1.70
-for k in sys.argv[1]:
-    time.sleep(max(0, next_press - time.time()))
-    subprocess.run(['xdotool', 'keydown', k]); pressed = time.time()
-    time.sleep(0.05); subprocess.run(['xdotool', 'keyup', k])
-    next_press = pressed + 1.77
+cat > /tmp/win.py <<'PY'
+import subprocess, sys, time, re
+log = open('client.log', errors='replace'); log.seek(0, 2)
+def wait(word, limit=8):
+    end = time.time() + limit; buf = ''
+    while time.time() < end:
+        part = log.readline()
+        if not part: time.sleep(0.005); continue
+        if word in part: return part.strip()
+    return None
+subprocess.run(['xdotool', 'keydown', 'z']); time.sleep(0.15); subprocess.run(['xdotool', 'keyup', 'z'])
+line = wait('MINIGAME')
+keys = line.split()[-1]; print('keys', keys)
+at = time.time() + 1.72
+for k in keys:
+    time.sleep(max(0, at - time.time()))
+    subprocess.run(['xdotool', 'keydown', k]); pressed = time.time(); time.sleep(0.04); subprocess.run(['xdotool', 'keyup', k])
+    print('sent', k, wait('PRESS', 1))
+    at = pressed + 1.75
 PY
-sleep 1.2; shot 04_portal; r "data get entity Dev Pos"
-tap F5; sleep 0.5; shot 05_portal_behind; tap F5; tap F5
-xdotool keydown w; sleep 1.5; xdotool keyup w; sleep 8; shot 06_arrived; r "data get entity Dev Pos" "data get entity Dev Health"
+for attempt in 1 2 3; do python3 /tmp/win.py | tee -a rcon.log; sleep 1; grep -q 'Portal open' client.log && break; sleep 11; done
+shot 04_portal; r "data get entity Dev Pos"; tap F5; sleep 0.6; shot 05_portal_behind; tap F5; tap F5
+xdotool keydown w; sleep 1.2; xdotool keyup w; sleep 8; shot 06_arrived; r "data get entity Dev Pos" "data get entity Dev Health"
 r "stop"; sleep 10
 pkill -9 java
 ls -l client.log server.log > sizes.txt
