@@ -19,7 +19,7 @@ r "gamerule doDaylightCycle false" "gamerule doMobSpawning false" "time set noon
 r "gamemode survival Dev" "tp Dev 0.5 -60 0.5 0 5" "item replace entity Dev hotbar.0 with avengerscraftwars:doctorstrange_syringe"
 sleep 4; click 3; sleep 2; r "attribute Dev minecraft:generic.max_health get" "attribute Dev minecraft:generic.attack_damage get"
 r "item replace entity Dev hotbar.0 with avengerscraftwars:hulk_syringe"; sleep 2; click 3; sleep 2; r "item replace entity Dev hotbar.0 with minecraft:air"
-r "damage Dev 9 minecraft:generic"; sleep 0.7; r "damage Dev 9 minecraft:generic"; sleep 0.7; r "damage Dev 1 minecraft:generic"; sleep 4
+r "damage Dev 9 minecraft:generic"; sleep 0.7; r "damage Dev 9 minecraft:generic"; sleep 0.7; r "damage Dev 1 minecraft:generic"; sleep 0.7; r "damage Dev 3 minecraft:generic"; sleep 4
 r "attribute Dev minecraft:generic.max_health get" "data get entity Dev Health"
 shot 01_first
 tap e; sleep 1.5; shot 02_inventory; tap e; sleep 0.5
