@@ -138,10 +138,22 @@ public class ServerEvents {
         Network.around(player, new Network.Anim(player.getId(), Abilities.ANIM_DODGE, 12));
     }
 
+    /** Stopped time: the creature does not tick at all, though it can still be hurt and die. */
+    @SubscribeEvent
+    public void stopped(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event) {
+        LivingEntity e = event.getEntity();
+        if (!e.level().isClientSide && Strange.frozen(e) && !e.isDeadOrDying()) event.setCanceled(true);
+    }
+
     @SubscribeEvent
     public void onAttack(LivingAttackEvent event) {
         // Cocooned creatures cannot hurt anyone
         if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && Webs.cocooned(attacker)) {
+            event.setCanceled(true);
+            return;
+        }
+        // nor can anything his magic is holding
+        if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && Strange.helpless(attacker)) {
             event.setCanceled(true);
             return;
         }

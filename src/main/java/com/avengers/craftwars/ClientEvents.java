@@ -57,6 +57,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientData.clear();
+        Magic.clear();
         cocoonLook = null;
         Ropes.clear();
         anchor = null;
@@ -71,6 +72,7 @@ public final class ClientEvents {
         if (player == null || mc.level == null || mc.isPaused()) return;
 
         ClientData.ticks++;
+        Magic.tick();
         if (body != player) { // joined, respawned or changed dimension
             body = player;
             highest = player.getY();
@@ -504,6 +506,7 @@ public final class ClientEvents {
     public static void world(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         WorldRender.render(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
+        MagicRender.render(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
     }
 
     /** Cocooned creatures cannot turn, but they thrash in bursts. */
@@ -608,6 +611,16 @@ public final class ClientEvents {
         }
     }
 
+    /** Stopped time holds creatures still on your screen too. */
+    @SubscribeEvent
+    public static void stoppedTick(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event) {
+        var e = event.getEntity();
+        if (e.level().isClientSide && Magic.frozen(e) && !e.isDeadOrDying()) {
+            Magic.hold(e);
+            event.setCanceled(true);
+        }
+    }
+
     /** First person: both hands shoot and swing. */
     @SubscribeEvent
     public static void hands(RenderHandEvent event) {
@@ -638,7 +651,7 @@ public final class ClientEvents {
 
         float partial = event.getPartialTick();
         arm(player, true, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
-        if (swinging || climbing || (acting && act.type() != Abilities.ANIM_BARRIER && act.type() != Strange.ANIM_WHIP)) {
+        if (swinging || climbing || (acting && act.type() != Abilities.ANIM_BARRIER)) {
             arm(player, false, partial, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         }
     }
@@ -741,6 +754,15 @@ public final class ClientEvents {
         pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), dir));
         pose.scale(1, reach / (10f / 16f), 1);
         pose.translate(right ? 1f / 16f : -1f / 16f, 0, 0);
+        if (Power.isStrange(player) && texture.equals(suitTexture(player))) { // your hand inside his sleeve
+            PlayerModel<AbstractClientPlayer> own = SuitLayer.skinModel(player);
+            var skin = right ? own.rightArm : own.leftArm;
+            skin.setPos(0, 0, 0);
+            skin.setRotation(0, 0, 0);
+            skin.visible = true;
+            skin.render(pose, buffers.getBuffer(RenderType.entityTranslucent(player.getSkinTextureLocation())), light,
+                    OverlayTexture.NO_OVERLAY);
+        }
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(texture));
         part.render(pose, out, light, OverlayTexture.NO_OVERLAY);
         sleeve.render(pose, out, light, OverlayTexture.NO_OVERLAY);
@@ -766,6 +788,15 @@ public final class ClientEvents {
         sleeve.visible = true;
         arm.xRot = 0;
         sleeve.copyFrom(arm);
+        if (Power.isStrange(player)) {
+            PlayerModel<AbstractClientPlayer> own = SuitLayer.skinModel((AbstractClientPlayer) player);
+            var skin = right ? own.rightArm : own.leftArm;
+            skin.copyFrom(arm);
+            skin.visible = true;
+            skin.render(event.getPoseStack(), event.getMultiBufferSource().getBuffer(
+                    RenderType.entityTranslucent(player.getSkinTextureLocation())), event.getPackedLight(),
+                    OverlayTexture.NO_OVERLAY);
+        }
         VertexConsumer out = event.getMultiBufferSource().getBuffer(RenderType.entityTranslucent(suitTexture(player)));
         arm.render(event.getPoseStack(), out, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
         sleeve.render(event.getPoseStack(), out, event.getPackedLight(), OverlayTexture.NO_OVERLAY);

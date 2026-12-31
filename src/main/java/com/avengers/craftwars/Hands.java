@@ -47,6 +47,7 @@ public final class Hands {
                 return new Vec3(0.28 + Math.cos(t * 0.7) * 0.14, -0.24 + Math.sin(t * 0.7) * 0.14, -0.75);
             }
             // held low and wide for the shield so you can still see
+            if (act.type() == Strange.ANIM_TIME) return new Vec3(side * 0.24, -0.36, -0.72);
             return act.type() == Strange.ANIM_SHIELD ? new Vec3(side * 0.55, -0.42, -0.8) : new Vec3(side * 0.34, -0.3, -0.75);
         }
         if (point == null && act == null && right == mainRight(p) && ClientData.holdsLead(p)) {

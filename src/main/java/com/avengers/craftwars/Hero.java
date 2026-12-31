@@ -11,7 +11,7 @@ public enum Hero {
     SPIDERMAN("Spider-Man", "spiderman", new Ability[]{Ability.SWING, Ability.BARRIER, Ability.SHOT, Ability.COCOON}),
     IRONMAN("Iron Man", "ironman", new Ability[]{Ability.FLIGHT, Ability.BLASTER, Ability.UNIBEAM, Ability.LASERS}),
     DOCTOR_STRANGE("Doctor Strange", "doctorstrange",
-            new Ability[]{Ability.LEVITATE, Ability.SHIELD, Ability.WHIP, Ability.PORTAL});
+            new Ability[]{Ability.TIME, Ability.SHIELD, Ability.BANDS, Ability.PORTAL});
 
     public final String title;
     public final ResourceLocation suit;

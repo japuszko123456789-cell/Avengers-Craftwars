@@ -61,7 +61,7 @@ public final class Abilities {
             case SHOT -> volley(player, null, false);
             case COCOON -> cocoon(player);
             case CALL, FLIGHT, BLASTER, UNIBEAM, LASERS -> IronMan.use(player, ability);
-            case LEVITATE, SHIELD, WHIP, PORTAL -> Strange.use(player, ability);
+            case TIME, SHIELD, BANDS, PORTAL -> Strange.use(player, ability);
             default -> false;
         };
         if (used) {
