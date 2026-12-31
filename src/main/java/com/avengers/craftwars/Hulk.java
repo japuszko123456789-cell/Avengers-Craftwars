@@ -66,6 +66,7 @@ public final class Hulk {
 
     private static Boost[] boosts() { // netherite armour, and fists to match
         return new Boost[]{
+                boost(Attributes.MAX_HEALTH, 8, 20), // a second row of hearts
                 boost(Attributes.ARMOR, 1, 20), boost(Attributes.ARMOR_TOUGHNESS, 2, 12),
                 boost(Attributes.KNOCKBACK_RESISTANCE, 3, 0.4), boost(Attributes.ATTACK_DAMAGE, 4, 10),
                 boost(Attributes.ATTACK_KNOCKBACK, 5, 1), boost(Attributes.MOVEMENT_SPEED, 6, 0.02),
@@ -107,6 +108,7 @@ public final class Hulk {
             AttributeInstance a = p.getAttribute(b.attribute());
             if (a != null && a.getModifier(b.id()) != null) a.removeModifier(b.id());
         }
+        if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
     }
 
     private static void empower(ServerPlayer p) {
@@ -133,7 +135,7 @@ public final class Hulk {
         p.refreshDimensions();
         empower(p);
         dropArmour(p);
-        p.heal(10);
+        p.heal(20);
         Network.around(p, new Network.Anim(p.getId(), ANIM_UP, 40));
         sound(p, SoundEvents.RAVAGER_ROAR, 1.2f, 0.7f);
         sound(p, SoundEvents.ZOMBIE_VILLAGER_CONVERTED, 0.7f, 0.6f);

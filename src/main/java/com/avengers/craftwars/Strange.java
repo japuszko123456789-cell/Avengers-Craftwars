@@ -7,10 +7,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -153,21 +149,6 @@ public final class Strange {
         return true;
     }
 
-    /** The Sorcerer Supreme is tougher than he looks: five more hearts and a harder punch. */
-    private static void toughen(ServerPlayer p) {
-        boolean on = Power.isStrange(p);
-        boost(p, Attributes.MAX_HEALTH, new UUID(0x417663537472L, 1), 10, on);
-        boost(p, Attributes.ATTACK_DAMAGE, new UUID(0x417663537472L, 2), 4, on);
-        if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
-    }
-
-    private static void boost(ServerPlayer p, Attribute attribute, UUID id, double amount, boolean on) {
-        AttributeInstance a = p.getAttribute(attribute);
-        if (a == null || on == (a.getModifier(id) != null)) return;
-        if (on) a.addTransientModifier(new AttributeModifier(id, "Sorcery", amount, AttributeModifier.Operation.ADDITION));
-        else a.removeModifier(id);
-    }
-
     // ---- time stone ----
 
     private static boolean time(ServerPlayer p) {
@@ -295,7 +276,6 @@ public final class Strange {
     // ---- sling ring ----
 
     private static boolean startGame(ServerPlayer p) {
-        com.mojang.logging.LogUtils.getLogger().info("CAST ready={}", SEARCHES.containsKey(p.getUUID()) && SEARCHES.get(p.getUUID()).found != null);
         UUID id = p.getUUID();
         if (OPENING.containsKey(id) || PORTALS.containsKey(id)) return false;
         // where it leads is loaded in the background, ready before you even cast
@@ -394,7 +374,6 @@ public final class Strange {
             s.z = (int) Math.floor(p.getZ() + Math.sin(angle) * far);
             if (s.level.getWorldBorder().isWithinBounds(new BlockPos(s.x, 64, s.z))) break;
         }
-        s.x = 1200; s.z = 0;
         s.centre = new ChunkPos(s.x >> 4, s.z >> 4);
         hold(s, false);
     }
@@ -438,7 +417,6 @@ public final class Strange {
             }
         }
         s.found = spot(s);
-        com.mojang.logging.LogUtils.getLogger().info("FARSIDE ready after {} checks: {}", s.age, s.found);
         if (s.found == null) pick(p, s); // sea, lava or a cliff: somewhere else
         return s.found != null;
     }
@@ -511,7 +489,6 @@ public final class Strange {
     static void tick(MinecraftServer server) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             UUID id = p.getUUID();
-            toughen(p);
             if (Power.isStrange(p) && p.isAlive() && !p.isSpectator() && p.tickCount % 10 == 0
                     && !OPENING.containsKey(id) && !PORTALS.containsKey(id)) { // get the next portal ready
                 Search search = SEARCHES.get(id);
