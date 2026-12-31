@@ -201,8 +201,8 @@ public final class MagicRender {
         Vec3 look = Vec3.directionFromRotation(0, p.getViewYRot(partial));
         Vec3 u = new Vec3(-look.z, 0, look.x);
         Vec3 c = p.getPosition(partial).add(0, first ? 1.25 : 1.1, 0).add(look.scale(first ? 1.7 : 1.15));
-        double r = 1.05 * k, spin = time * 0.06;
-        int alpha = first ? 150 : 235;
+        double r = (first ? 0.85 : 1.05) * k, spin = time * 0.06;
+        int alpha = first ? 120 : 235;
         VertexConsumer disc = own.getBuffer(DISC);
         disc(pose, disc, c, u, UP, r, spin, 0xFFFFFF, alpha);
         disc(pose, disc, c.add(look.scale(0.12)), u, UP, r * 0.62, -spin * 1.8, 0xFFFFFF, alpha);
@@ -240,9 +240,9 @@ public final class MagicRender {
         if (mc.level.getEntity(caster) instanceof Player p && !p.isInvisible()) {
             boolean first = Hands.firstPersonEntity(p);
             Vec3 look = first ? p.getViewVector(partial) : Vec3.directionFromRotation(0, p.getViewYRot(partial));
-            Vec3 c = first ? p.getEyePosition(partial).add(look.scale(1.0)).add(0, -0.3, 0)
+            Vec3 c = first ? p.getEyePosition(partial).add(look.scale(1.0)).add(0, -0.45, 0)
                     : p.getPosition(partial).add(0, 1.15, 0).add(look.scale(0.75));
-            double s = (first ? 0.6 : 1) * fade;
+            double s = (first ? 0.5 : 1) * fade;
             stone(pose, own.getBuffer(GEM), c.add(0, Math.sin(age * 0.2) * 0.02, 0), 0.11 * s, age * 0.15, 0x50FF90);
             VertexConsumer ring = own.getBuffer(TIME);
             for (int i = 0; i < 3; i++) { // rings turning on three axes
