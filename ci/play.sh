@@ -22,11 +22,15 @@ r "item replace entity Dev hotbar.0 with avengerscraftwars:hulk_syringe"; sleep 
 r "damage Dev 9 minecraft:generic"; sleep 0.7; r "damage Dev 9 minecraft:generic"; sleep 0.7; r "damage Dev 1 minecraft:generic"; sleep 0.7; r "damage Dev 3 minecraft:generic"; sleep 4
 r "attribute Dev minecraft:generic.max_health get" "data get entity Dev Health"
 shot 01_first
-tap e; sleep 1.5; shot 02_inventory; tap e; sleep 0.5
-tap h; sleep 1.5; shot 03_menu; tap Escape; sleep 0.5
-tap F5; sleep 0.5; r "tp Dev 0.5 -60 0.5 0 -35"; sleep 1; shot 04_below_behind
-r "tp Dev 0.5 -60 0.5 0 0"; sleep 0.5; shot 05_behind
-tap F5; sleep 0.5; r "tp Dev 0.5 -60 0.5 0 35"; sleep 1; shot 06_below_front
+# front view while looking up, level and down
+tap F5; sleep 0.4; tap F5; sleep 0.6
+n=2; for p in -90 -60 -35 0 40; do r "tp Dev 0.5 -60 0.5 0 $p"; sleep 1.2; shot 0${n}_front_$((p+90)); n=$((n+1)); done
+tap F5; sleep 0.6; r "tp Dev 0.5 -60 0.5 0 -60"; sleep 1.2; shot 07_first_up; tap F5; sleep 0.5; r "tp Dev 0.5 -60 0.5 0 -60"; sleep 1; shot 08_back_up
+r "tp Dev 0.5 -60 0.5 0 0"
+# hurting him while big only tops the bar up a little
+sleep 10; shot 09_before_hit; r "damage Dev 6 minecraft:generic"; sleep 0.8; shot 10_after_hit
+# then time how long until he calms down
+for i in $(seq 30); do date +%T.%N >> rcon.log; r "attribute Dev minecraft:generic.max_health get"; if tail -1 rcon.log | grep -q ' 20'; then break; fi; shot 11_bar_$(printf %02d $i); sleep 4; done
 r "stop"; sleep 10
 pkill -9 java
 ls -l client.log server.log > sizes.txt
