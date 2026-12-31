@@ -94,6 +94,12 @@ public class Hud implements IGuiOverlay {
         // guide panel above the slots: mask on top, suit underneath
         boolean suited = Power.suited(mc.player);
         boolean iron = hero == Hero.IRONMAN, hasMask = hero != Hero.DOCTOR_STRANGE;
+        if (hero == Hero.HULK) { // the anger meter takes the guide panel's place
+            angerBar(g, font, left0, width - 4, slotY - 5, suited, time);
+            g.pose().popPose();
+            ring(g, font, width, height);
+            return;
+        }
         String suit = "[" + name(ClientSetup.SUIT) + "] " + (iron ? suited ? "Send suit away" : "Call suit"
                 : suited ? "Take off suit" : "Put on suit");
         String mask = "[" + name(ClientSetup.MASK) + "] " + (iron
@@ -118,6 +124,20 @@ public class Hud implements IGuiOverlay {
                         pieces[i] >= 1 ? 0xFF6FD0FF : 0xFF33414C);
             }
         }
+    }
+
+    private static void angerBar(GuiGraphics g, Font font, int left, int right, int bottom, boolean big, float time) {
+        int top = bottom - 16;
+        g.fill(left, top - 1, right, bottom + 1, 0xE02A0E4A);
+        g.fill(left + 1, top, right - 1, bottom, 0xD8100818);
+        small(g, font, big ? "HULK" : "ANGER " + ClientData.anger + "%", left + 4, top + 2, big ? 0x7CFF6A : 0xFFB0A0);
+        int from = left + 4, to = right - 4;
+        g.fill(from, bottom - 6, to, bottom - 2, 0xFF303030);
+        int fill = (to - from) * Math.min(100, ClientData.anger) / 100;
+        boolean hot = big || ClientData.anger >= 70;
+        int colour = big ? 0xFF4CD03C : 0xFFE0481C;
+        g.fill(from, bottom - 6, from + fill, bottom - 2, colour);
+        if (hot && Math.sin(time * 0.4) > 0) g.fill(from, bottom - 6, from + fill, bottom - 5, 0xFFFFE0A0);
     }
 
     private static void small(GuiGraphics g, Font font, String text, float x, float y, int colour) {

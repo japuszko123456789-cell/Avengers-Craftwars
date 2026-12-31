@@ -10,10 +10,14 @@ public enum Ability {
     BLASTER("Repulsors", "blaster", "Fires a small laser bolt from your palm.", 24),
     UNIBEAM("Unibeam", "unibeam", "Charge up, then a laser from the chest.", 300),
     LASERS("Wrist Lasers", "lasers", "Spin and slice everything around you.", 240),
-    TIME("Time Stone", "time", "Stops everything around you for 6 seconds.", 500),
+    TIME("Time Stone", "time", "Stops everything around you for 8 seconds.", 500),
     SHIELD("Mystic Shield", "shield", "Blocks all attacks from the front.", 300),
     BANDS("Crimson Bands", "bands", "Wraps your target and holds it still.", 300),
-    PORTAL("Sling Ring", "portal", "Hit 4 keys to open a far-off portal.", 600);
+    PORTAL("Sling Ring", "portal", "Hit 4 keys to open a far-off portal.", 1800),
+    SMASH("Smash", "smash", "Both fists into the ground.", 100),
+    CLAP("Thunder Clap", "clap", "A clap that blows everything away.", 160),
+    LEAP("Leap", "leap", "Jump far where you look, land hard.", 60),
+    THROW("Grab and Throw", "throw", "Lift a creature. Press again to hurl it.", 100);
 
     public final String title, icon, description;
     public final int cooldown; // ticks, 20 = 1 second

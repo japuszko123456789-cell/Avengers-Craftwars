@@ -41,6 +41,17 @@ public final class Hands {
             }
             return new Vec3(side * 0.56, -0.4, -0.85);
         }
+        if (Power.isHulk(p) && act != null) {
+            float t = ClientData.ticks - act.start() + partial;
+            if (act.type() == Hulk.ANIM_SMASH) {
+                return new Vec3(side * 0.34, Mth.lerp(Mth.clamp((t - 6) / 3f, 0, 1), 0.3, -0.55), -0.75);
+            }
+            if (act.type() == Hulk.ANIM_CLAP) {
+                return new Vec3(side * Mth.lerp(Mth.clamp((t - 5) / 2f, 0, 1), 0.8, 0.08), -0.25, -0.75);
+            }
+            if (act.type() == Hulk.ANIM_HOLD) return new Vec3(side * 0.62, 0.18, -0.9);
+            return new Vec3(side * 0.45, -0.4, -0.75);
+        }
         if (Power.isStrange(p) && act != null) {
             double t = ClientData.ticks - act.start() + partial;
             if (act.type() == Strange.ANIM_PORTAL && right) {

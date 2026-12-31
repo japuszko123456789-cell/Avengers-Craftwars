@@ -81,6 +81,13 @@ public final class IronMan {
     private static final List<Bounce> BOUNCES = new ArrayList<>();
 
     /** A ping, some sparks, and the arrow flips back off the armour. */
+    /** Sends an arrow back where the shield is facing, as yours. */
+    static void reflect(ServerPlayer player, AbstractArrow arrow, Vec3 out) {
+        arrow.setOwner(player);
+        BOUNCES.add(new Bounce(arrow, out));
+        sound(player, Sounds.RICOCHET.get(), 0.9f);
+    }
+
     static void ricochet(ServerPlayer player, AbstractArrow arrow) {
         Vec3 in = arrow.getDeltaMovement();
         var random = player.getRandom();

@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "12", "12"::equals, "12"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "13", "13"::equals, "13"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -38,6 +38,7 @@ public final class Network {
     public record Wrap(int entity, int hits) {}
     public record Blast(int shooter, int bolt, Vec3 to, boolean rightHand, boolean stop) {}
     public record PortalGame(String keys) {}
+    public record Anger(int value) {}
     public record PortalShape(UUID owner, Vec3 at, int facing, int stage, int ticks) {}
     public record PortalScene(UUID owner, int[] where, int[] states) {}
     public record Frozen(int caster, Vec3 at, int[] entities, int ticks) {}
@@ -137,6 +138,8 @@ public final class Network {
                 m -> ClientData.blast(m));
         toClient(PortalGame.class, (m, b) -> b.writeUtf(m.keys()), b -> new PortalGame(b.readUtf()),
                 m -> PortalScreen.open(m));
+        toClient(Anger.class, (m, b) -> b.writeVarInt(m.value()), b -> new Anger(b.readVarInt()),
+                m -> ClientData.anger = m.value());
         toClient(PortalShape.class, (m, b) -> {
                     b.writeUUID(m.owner()); vec(b, m.at()); b.writeVarInt(m.facing()); b.writeVarInt(m.stage());
                     b.writeVarInt(m.ticks());

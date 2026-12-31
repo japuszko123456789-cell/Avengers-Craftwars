@@ -61,7 +61,7 @@ public final class MagicRender {
         boolean front = camera.subtract(c).dot(ahead) < 0;
         float open = Mth.clamp((float) (r / Strange.PORTAL_RADIUS), 0, 1);
 
-        boolean window = front && !gate.view.isEmpty() && mc.getMainRenderTarget().isStencilEnabled()
+        boolean window = front && gate.blocks != null && mc.getMainRenderTarget().isStencilEnabled()
                 && !Minecraft.useShaderTransparency();
         if (window) view(mc, pose, gate, c, u, r, partial);
 
@@ -102,27 +102,24 @@ public final class MagicRender {
         GL11.glDepthRange(0, 1);
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
 
-        VertexConsumer solid = own.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
-        for (Magic.Cell cell : gate.view) {
-            if (cell.quads.isEmpty()) continue;
-            pose.pushPose();
-            pose.translate(c.x + cell.x, c.y + cell.y, c.z + cell.z);
-            for (int i = 0; i < cell.quads.size(); i++) {
-                float[] rgb = cell.colours.get(i);
-                solid.putBulkData(pose.last(), cell.quads.get(i), rgb[0], rgb[1], rgb[2], Quads.FULL,
-                        OverlayTexture.NO_OVERLAY);
-            }
-            pose.popPose();
+        pose.pushPose();
+        pose.translate(c.x, c.y, c.z);
+        Matrix4f placed = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
+        pose.popPose();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        RenderSystem.setShaderTexture(0, InventoryMenu.BLOCK_ATLAS);
+        RenderSystem.setShader(GameRenderer::getPositionColorTexShader);
+        gate.blocks.bind();
+        gate.blocks.drawWithShader(placed, RenderSystem.getProjectionMatrix(), RenderSystem.getShader());
+        if (gate.liquids != null) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            gate.liquids.bind();
+            gate.liquids.drawWithShader(placed, RenderSystem.getProjectionMatrix(), RenderSystem.getShader());
+            RenderSystem.disableBlend();
         }
-        own.endBatch();
-        VertexConsumer liquid = Quads.glow(own);
-        for (Magic.Cell cell : gate.view) {
-            if (cell.fluid == 0) continue;
-            Vec3 o = c.add(cell.x, cell.y + 0.88, cell.z);
-            int rgb = cell.fluid == 2 ? 0xFF7A10 : 0x2F62C8, alpha = cell.fluid == 2 ? 255 : 190;
-            tex(pose, liquid, o, o.add(1, 0, 0), o.add(1, 0, 1), o.add(0, 0, 1), 0, 0, 1, 1, rgb, alpha);
-        }
-        own.endBatch();
+        VertexBuffer.unbind();
 
         // seal the hole at its own depth so nothing behind it draws over the view
         RenderSystem.disableCull();
@@ -198,28 +195,36 @@ public final class MagicRender {
         float k = IronClient.window(t, 0, 5, act.length() - 6, act.length());
         if (k <= 0.02f) return;
         boolean first = Hands.firstPersonEntity(p);
-        Vec3 look = Vec3.directionFromRotation(0, p.getViewYRot(partial));
-        Vec3 u = new Vec3(-look.z, 0, look.x);
-        Vec3 c = p.getPosition(partial).add(0, first ? 1.25 : 1.1, 0).add(look.scale(first ? 1.7 : 1.15));
-        double r = 1.05 * k, spin = time * 0.06;
-        int alpha = first ? 150 : 235;
+        float yaw = p.getViewYRot(partial);
+        Vec3 look = p.getViewVector(partial);
+        Vec3 ahead = Vec3.directionFromRotation(0, yaw);
+        Vec3 u = new Vec3(-ahead.z, 0, ahead.x);
+        Vec3 v = u.cross(look).normalize();
+        Vec3 eye = p.getEyePosition(partial);
+        Vec3 c = first ? eye.add(look.scale(1.7)).add(v.scale(-0.3)) : eye.add(0, -0.4, 0).add(look.scale(1.25));
+        double r = (first ? 0.85 : 1.05) * k, spin = time * 0.06;
+        int alpha = first ? 120 : 235;
         VertexConsumer disc = own.getBuffer(DISC);
-        disc(pose, disc, c, u, UP, r, spin, 0xFFFFFF, alpha);
-        disc(pose, disc, c.add(look.scale(0.12)), u, UP, r * 0.62, -spin * 1.8, 0xFFFFFF, alpha);
+        disc(pose, disc, c, u, v, r, spin, 0xFFFFFF, alpha);
+        disc(pose, disc, c.add(look.scale(0.12)), u, v, r * 0.62, -spin * 1.8, 0xFFFFFF, alpha);
         VertexConsumer glow = Quads.glow(own);
         int n = 48;
         for (int i = 0; i < n; i++) { // a solid rim with some depth to it
             double a = i * Math.PI * 2 / n, b = (i + 1) * Math.PI * 2 / n;
             for (double deep : new double[]{-0.035, 0.035}) {
-                Quads.glowBar(pose, glow, around(c, u, a, r * 1.03).add(look.scale(deep)),
-                        around(c, u, b, r * 1.03).add(look.scale(deep)), 0.028, 0.028, ORANGE, 0.95f, 0.95f);
+                Quads.glowBar(pose, glow, turned(c, u, v, a, r * 1.03).add(look.scale(deep)),
+                        turned(c, u, v, b, r * 1.03).add(look.scale(deep)), 0.028, 0.028, ORANGE, 0.95f, 0.95f);
             }
         }
         VertexConsumer gem = own.getBuffer(GEM);
         for (int i = 0; i < 6; i++) {
             double a = -spin * 1.4 + i * Math.PI / 3;
-            stone(pose, gem, around(c, u, a, r * 1.03), 0.055 * k, a, GOLD);
+            stone(pose, gem, turned(c, u, v, a, r * 1.03), 0.055 * k, a, GOLD);
         }
+    }
+
+    private static Vec3 turned(Vec3 c, Vec3 u, Vec3 v, double a, double r) {
+        return c.add(u.scale(Math.cos(a) * r)).add(v.scale(Math.sin(a) * r));
     }
 
     // ---- time stone ----
@@ -240,9 +245,9 @@ public final class MagicRender {
         if (mc.level.getEntity(caster) instanceof Player p && !p.isInvisible()) {
             boolean first = Hands.firstPersonEntity(p);
             Vec3 look = first ? p.getViewVector(partial) : Vec3.directionFromRotation(0, p.getViewYRot(partial));
-            Vec3 c = first ? p.getEyePosition(partial).add(look.scale(1.0)).add(0, -0.3, 0)
+            Vec3 c = first ? p.getEyePosition(partial).add(look.scale(1.0)).add(0, -0.45, 0)
                     : p.getPosition(partial).add(0, 1.15, 0).add(look.scale(0.75));
-            double s = (first ? 0.6 : 1) * fade;
+            double s = (first ? 0.5 : 1) * fade;
             stone(pose, own.getBuffer(GEM), c.add(0, Math.sin(age * 0.2) * 0.02, 0), 0.11 * s, age * 0.15, 0x50FF90);
             VertexConsumer ring = own.getBuffer(TIME);
             for (int i = 0; i < 3; i++) { // rings turning on three axes

@@ -49,6 +49,7 @@ public class ServerEvents {
         Webs.releaseAll(player);
         IronMan.stop(player);
         Strange.stop(player);
+        Hulk.stop(player);
     }
 
     /** Your hands are on the web: no items while swinging (either side of the game). */
@@ -84,7 +85,10 @@ public class ServerEvents {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         SWINGING.remove(event.getEntity().getUUID());
-        if (event.getEntity() instanceof ServerPlayer p) Strange.stop(p);
+        if (event.getEntity() instanceof ServerPlayer p) {
+            Strange.stop(p);
+            Hulk.stop(p);
+        }
     }
 
     private final Map<UUID, Dodged> dodges = new HashMap<>();
@@ -96,6 +100,7 @@ public class ServerEvents {
         IronMan.tick(event.getServer());
         Webs.tick(event.getServer());
         Strange.tick(event.getServer());
+        Hulk.tick(event.getServer());
         for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) sense(p);
     }
 
@@ -153,18 +158,21 @@ public class ServerEvents {
             return;
         }
         // nor can anything his magic is holding
-        if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && Strange.helpless(attacker)) {
+        if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && (Strange.helpless(attacker) || Hulk.holding(attacker))) {
             event.setCanceled(true);
             return;
         }
         if (event.getEntity() instanceof ServerPlayer player
                 && Strange.blocks(player, event.getSource().getDirectEntity(), event.getSource().getSourcePosition())) {
-            if (event.getSource().getDirectEntity() instanceof Projectile shot) shot.discard();
+            var direct = event.getSource().getDirectEntity();
+            if (direct instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow) {
+                IronMan.reflect(player, arrow, player.getLookAngle().scale(1.8)); // straight back at them
+            } else if (direct instanceof Projectile shot) shot.discard();
             event.setCanceled(true);
             return;
         }
         // Arrows glance off the Iron Man suit (refusing the damage makes the game bounce them)
-        if (event.getEntity() instanceof ServerPlayer player && Power.isIron(player) && Power.suited(player)
+        if (event.getEntity() instanceof ServerPlayer player && (Power.isIron(player) && Power.suited(player) || Hulk.big(player))
                 && event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow) {
             event.setCanceled(true);
             IronMan.ricochet(player, arrow);
@@ -190,6 +198,7 @@ public class ServerEvents {
         IronMan.reset();
         Webs.reset();
         Strange.reset();
+        Hulk.reset();
         dodges.clear();
         SWINGING.clear();
     }
@@ -206,6 +215,7 @@ public class ServerEvents {
         if (event.getEntity() instanceof ServerPlayer p) {
             IronMan.stop(p);
             Strange.stop(p);
+            Hulk.stop(p);
         }
         refresh(event.getEntity());
     }
@@ -216,6 +226,7 @@ public class ServerEvents {
         if (event.getEntity() instanceof ServerPlayer p) {
             IronMan.stop(p);
             Strange.stop(p);
+            Hulk.stop(p);
         }
         refresh(event.getEntity());
     }
@@ -241,6 +252,34 @@ public class ServerEvents {
     @SubscribeEvent
     public void onFall(LivingFallEvent event) {
         if (event.getEntity() instanceof Player player && (Power.isSpider(player)
-                || Power.isIron(player) && Power.suited(player) || Power.isStrange(player))) event.setCanceled(true);
+                || Power.isIron(player) && Power.suited(player) || Hulk.big(player))) event.setCanceled(true);
+    }
+
+    /** Getting hurt makes him angry; so does fighting, once he is big. */
+    @SubscribeEvent
+    public void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && Power.isHulk(p)) {
+            boolean fromMob = event.getSource().getEntity() instanceof LivingEntity other && other != p;
+            Hulk.anger(p, Math.min(60, event.getAmount() * 5) + (fromMob ? 6 : 0));
+        }
+        if (event.getSource().getEntity() instanceof ServerPlayer p && event.getEntity() != p && Hulk.big(p)) {
+            Hulk.anger(p, 1.5f);
+        }
+    }
+
+    @SubscribeEvent
+    public void onEffect(net.minecraftforge.event.entity.living.MobEffectEvent.Added event) {
+        if (event.getEntity() instanceof ServerPlayer p && event.getOldEffectInstance() == null
+                && event.getEffectInstance().getEffect().getCategory() == net.minecraft.world.effect.MobEffectCategory.HARMFUL) {
+            Hulk.anger(p, 12);
+        }
+    }
+
+    @SubscribeEvent
+    public void onSize(net.minecraftforge.event.entity.EntityEvent.Size event) {
+        if (event.getEntity() instanceof Player p && Hulk.big(p)) {
+            event.setNewSize(event.getNewSize().scale(1.42f, 1.42f));
+            event.setNewEyeHeight(event.getNewEyeHeight() * 1.36f);
+        }
     }
 }
