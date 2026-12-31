@@ -25,7 +25,8 @@ public class AbilityScreen extends Screen {
     }
 
     private Ability[] slots() {
-        return hero().loadout(minecraft.player != null && Power.suited(minecraft.player));
+        return hero() == Hero.HULK ? hero().abilities // shown locked until he turns
+                : hero().loadout(minecraft.player != null && Power.suited(minecraft.player));
     }
 
     @Override
@@ -78,7 +79,9 @@ public class AbilityScreen extends Screen {
         boolean suitOff = (flags & Power.SUIT_OFF) != 0;
         mask.active = powered && !suitOff;
         boolean iron = hero() == Hero.IRONMAN, strange = hero() == Hero.DOCTOR_STRANGE;
-        mask.visible = !strange;
+        boolean hulk = hero() == Hero.HULK, locked = hulk && suitOff;
+        mask.visible = !strange && !hulk;
+        suit.visible = !hulk;
         mask.setMessage(Component.literal(iron ? (flags & Power.MASK_OFF) != 0 ? "Close face" : "Open face"
                 : (flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
         suit.setMessage(Component.literal(suitOff ? "Suit on" : "Suit off"));
@@ -127,7 +130,7 @@ public class AbilityScreen extends Screen {
             g.fill(x + 34, y, x + 234, y + 30, i == selected || i == over ? 0xFFDBDBDB : 0xFFB4B4B4);
             label(g, a.title, x + 40, y + 5, 0x202020);
             label(g, "[" + ClientSetup.KEYS[i].getTranslatedKeyMessage().getString() + "]", x + 140, y + 5, 0x7A1018);
-            String state = cool > 0 ? (cool + 19) / 20 + "s" : "READY";
+            String state = locked ? "LOCKED" : cool > 0 ? (cool + 19) / 20 + "s" : "READY";
             label(g, state, x + 228 - font.width(state), y + 5, cool > 0 ? 0x8A4B00 : 0x1B6B22);
             int fill = (int) (188 * (1 - Math.min(1f, cool / (float) a.cooldown)));
             g.fill(x + 40, y + 19, x + 228, y + 24, 0xFF373737); // like the experience bar
@@ -136,7 +139,7 @@ public class AbilityScreen extends Screen {
         }
         String info = slots[selected].description;
         label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 55, 0x303030);
-        String tip = strange ? "Portal: hit 4 keys as the ring closes"
+        String tip = hulk ? "Get hurt to fill your anger" : strange ? "Portal: hit 4 keys as the ring closes"
                 : iron ? "Flight: Space up, Shift down" : "Swing: scroll to change web length";
         label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 68, 0x606060);
         super.render(g, mouseX, mouseY, partialTick);

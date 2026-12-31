@@ -1,8 +1,8 @@
 {
   "item.avengerscraftwars.spider_syringe": "Spider-Man Power Syringe",
   "key.categories.avengerscraftwars": "Avengers Craftwars",
-  "key.avengerscraftwars.swing": "Ability 1 (Web Swing / Call Suit / Flight / Time Stone)",
-  "key.avengerscraftwars.shot": "Ability 3 (Web Burst / Unibeam / Crimson Bands)",
+  "key.avengerscraftwars.swing": "Ability 1 (Web Swing / Call Suit / Flight / Time Stone / Smash)",
+  "key.avengerscraftwars.shot": "Ability 3 (Web Burst / Unibeam / Crimson Bands / Leap)",
   "key.avengerscraftwars.menu": "Abilities Menu",
   "itemGroup.avengerscraftwars.spiderman": "Avengers Heroes",
   "key.avengerscraftwars.lead": "Lead / Unlead Cocoon",
@@ -14,5 +14,6 @@
   "item.avengerscraftwars.ironman_syringe": "Iron Man Power Syringe",
   "key.avengerscraftwars.characters": "Choose character",
   "entity.avengerscraftwars.character": "Character",
-  "item.avengerscraftwars.doctorstrange_syringe": "Doctor Strange Power Syringe"
+  "item.avengerscraftwars.doctorstrange_syringe": "Doctor Strange Power Syringe",
+  "item.avengerscraftwars.hulk_syringe": "Hulk Power Syringe"
 }

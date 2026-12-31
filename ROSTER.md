@@ -40,6 +40,6 @@ Types: `melee`, `projectile`, `area`, `zones` (delayed circles on the ground), `
 * `/reload` rereads definitions, `F3+T` rereads models, animations and textures
 
 ## Skins
-`thor`, `captain_america`, `hulk`, `doctor_doom` and `doom_bot` use the `humanoid` model,
+`thor`, `captain_america`, `doctor_doom` and `doom_bot` use the `humanoid` model,
 which takes a normal 64x64 Minecraft skin (4 pixel arms). Replace `textures/roster/<id>.png`.
 The shipped textures are plain one-colour placeholders.

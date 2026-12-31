@@ -473,7 +473,7 @@ public final class ClientEvents {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void hideItems(RenderPlayerEvent.Pre event) {
         Player p = event.getEntity();
-        if (!ClientData.SWINGS.containsKey(p.getUUID())) return;
+        if (!ClientData.SWINGS.containsKey(p.getUUID()) && !Hulk.big(p)) return;
         var inventory = p.getInventory();
         HIDDEN.put(p.getUUID(), new net.minecraft.world.item.ItemStack[]{
                 inventory.items.get(inventory.selected), inventory.offhand.get(0)});
@@ -719,7 +719,7 @@ public final class ClientEvents {
     }
 
     private static net.minecraft.resources.ResourceLocation suitTexture(Player player) {
-        return Power.hero(player).suit;
+        return Skins.suit((AbstractClientPlayer) player);
     }
 
     /** The arm always starts below the screen and stretches to the hand, so it never floats. */
@@ -754,14 +754,11 @@ public final class ClientEvents {
         pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, 1, 0), dir));
         pose.scale(1, reach / (10f / 16f), 1);
         pose.translate(right ? 1f / 16f : -1f / 16f, 0, 0);
-        if (Power.isStrange(player) && texture.equals(suitTexture(player))) { // your hand inside his sleeve
-            PlayerModel<AbstractClientPlayer> own = SuitLayer.skinModel(player);
-            var skin = right ? own.rightArm : own.leftArm;
-            skin.setPos(0, 0, 0);
-            skin.setRotation(0, 0, 0);
-            skin.visible = true;
-            skin.render(pose, buffers.getBuffer(RenderType.entityTranslucent(player.getSkinTextureLocation())), light,
-                    OverlayTexture.NO_OVERLAY);
+        if (Hulk.big(player)) { // thicker arms
+            float middle = right ? -1f / 16 : 1f / 16;
+            pose.translate(middle, 0, 0);
+            pose.scale(1.7f, 1, 1.7f);
+            pose.translate(-middle, 0, 0);
         }
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(texture));
         part.render(pose, out, light, OverlayTexture.NO_OVERLAY);
@@ -788,18 +785,17 @@ public final class ClientEvents {
         sleeve.visible = true;
         arm.xRot = 0;
         sleeve.copyFrom(arm);
-        if (Power.isStrange(player)) {
-            PlayerModel<AbstractClientPlayer> own = SuitLayer.skinModel((AbstractClientPlayer) player);
-            var skin = right ? own.rightArm : own.leftArm;
-            skin.copyFrom(arm);
-            skin.visible = true;
-            skin.render(event.getPoseStack(), event.getMultiBufferSource().getBuffer(
-                    RenderType.entityTranslucent(player.getSkinTextureLocation())), event.getPackedLight(),
-                    OverlayTexture.NO_OVERLAY);
+        event.getPoseStack().pushPose();
+        if (Hulk.big(player)) {
+            float middle = right ? -6f / 16 : 6f / 16;
+            event.getPoseStack().translate(middle, 6f / 16, 0);
+            event.getPoseStack().scale(1.6f, 1.1f, 1.6f);
+            event.getPoseStack().translate(-middle, -6f / 16, 0);
         }
         VertexConsumer out = event.getMultiBufferSource().getBuffer(RenderType.entityTranslucent(suitTexture(player)));
         arm.render(event.getPoseStack(), out, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
         sleeve.render(event.getPoseStack(), out, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
+        event.getPoseStack().popPose();
         event.setCanceled(true);
     }
 }

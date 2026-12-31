@@ -6,6 +6,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -31,8 +37,8 @@ import java.util.*;
 /** Doctor Strange on the server: time stone, shield, crimson bands and the sling ring portal. */
 public final class Strange {
     public static final int ANIM_BANDS = 13, ANIM_SHIELD = 14, ANIM_PORTAL = 15, ANIM_TIME = 16;
-    public static final int SHIELD_TICKS = 100, PORTAL_TICKS = 200, FAIL_COOLDOWN = 200;
-    public static final int TIME_TICKS = 120, BAND_TICKS = 160, BOSS_BAND_TICKS = 60, GAME_TICKS = 400;
+    public static final int SHIELD_TICKS = 160, PORTAL_TICKS = 200, FAIL_COOLDOWN = 200, LINGER = 100;
+    public static final int TIME_TICKS = 160, BAND_TICKS = 160, BOSS_BAND_TICKS = 60, GAME_TICKS = 400;
     public static final double TIME_RADIUS = 12, PORTAL_RADIUS = 1.35;
 
     private static final Map<UUID, Integer> SHIELDS = new HashMap<>();
@@ -60,10 +66,24 @@ public final class Strange {
     private static final class Portal {
         UUID owner;
         ServerLevel level;
-        Vec3 at, to;
+        Vec3 at, to; // "to" is null while the far side is still loading
         Direction facing;
+        Search search;
         int age;
     }
+
+    /** A far-off spot being loaded in the background, so casting never has to wait for the world. */
+    private static final class Search {
+        ServerLevel level;
+        ChunkPos centre;
+        int x, z, age;
+        boolean wide;
+        Vec3 found;
+    }
+
+    private static final TicketType<ChunkPos> TICKET =
+            TicketType.create("avengerscraftwars_portal", Comparator.comparingLong(ChunkPos::toLong));
+    private static final Map<UUID, Search> SEARCHES = new HashMap<>(); // the next one, made ready early
 
     static void reset() {
         SHIELDS.clear();
@@ -73,6 +93,7 @@ public final class Strange {
         PORTALS.clear();
         FROZEN.clear();
         BOUND.clear();
+        SEARCHES.clear();
     }
 
     /** Ends everything this player has going, for death, logout or a change of power. */
@@ -87,6 +108,8 @@ public final class Strange {
         if (portal != null) close(portal);
         portal = PORTALS.remove(id);
         if (portal != null) close(portal);
+        Search search = SEARCHES.remove(id);
+        if (search != null) release(search);
     }
 
     public static boolean frozen(Entity e) {
@@ -115,17 +138,34 @@ public final class Strange {
         return true;
     }
 
-    /** True if the shield is up and whatever this is comes from in front. */
+    /** True if the shield is up and whatever this is comes from the way you are looking, up and down too. */
     static boolean blocks(ServerPlayer p, Entity direct, Vec3 from) {
         if (!SHIELDS.containsKey(p.getUUID()) || from == null) return false;
-        Vec3 towards = from.subtract(p.position()).multiply(1, 0, 1);
-        Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
-        if (towards.lengthSqr() > 1.0E-4 && towards.normalize().dot(look) < 0) return false;
+        Vec3 look = p.getLookAngle();
+        Vec3 towards = direct instanceof Projectile shot && shot.getDeltaMovement().lengthSqr() > 0.01
+                ? shot.getDeltaMovement().scale(-1) // where it is flying in from
+                : (direct != null ? direct.getBoundingBox().getCenter() : from).subtract(p.getBoundingBox().getCenter());
+        if (towards.lengthSqr() > 1.0E-4 && towards.normalize().dot(look) < 0.35) return false;
         if (direct instanceof LivingEntity attacker && attacker != p) {
-            attacker.knockback(0.8, -look.x, -look.z);
+            attacker.knockback(1.0, -look.x, -look.z);
         }
         sound(p, SoundEvents.AMETHYST_BLOCK_HIT, 1f, 0.7f);
         return true;
+    }
+
+    /** The Sorcerer Supreme is tougher than he looks: five more hearts and a harder punch. */
+    private static void toughen(ServerPlayer p) {
+        boolean on = Power.isStrange(p);
+        boost(p, Attributes.MAX_HEALTH, new UUID(0x417663537472L, 1), 10, on);
+        boost(p, Attributes.ATTACK_DAMAGE, new UUID(0x417663537472L, 2), 4, on);
+        if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
+    }
+
+    private static void boost(ServerPlayer p, Attribute attribute, UUID id, double amount, boolean on) {
+        AttributeInstance a = p.getAttribute(attribute);
+        if (a == null || on == (a.getModifier(id) != null)) return;
+        if (on) a.addTransientModifier(new AttributeModifier(id, "Sorcery", amount, AttributeModifier.Operation.ADDITION));
+        else a.removeModifier(id);
     }
 
     // ---- time stone ----
@@ -217,7 +257,7 @@ public final class Strange {
         band.target = target;
         band.spot = target.position().add(0, target.onGround() && !huge(target) ? 0.35 : 0, 0);
         band.length = huge(target) || target.getBbWidth() > 2.5f ? BOSS_BAND_TICKS : BAND_TICKS;
-        target.hurt(p.damageSources().playerAttack(p), 4f);
+        target.hurt(p.damageSources().playerAttack(p), 6f);
         BANDS.put(p.getUUID(), band);
         BOUND.add(target.getId());
         Network.in(p.serverLevel(), new Network.Bands(p.getId(), target.getId(), band.length));
@@ -238,10 +278,11 @@ public final class Strange {
             if (t instanceof Mob mob) mob.getNavigation().stop();
         }
         t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 6, false, false));
-        if (++band.age < band.length) return true;
-        t.invulnerableTime = 0;
-        t.hurt(p.damageSources().playerAttack(p), 2f);
-        return false;
+        if (++band.age % 20 == 0) { // they squeeze
+            t.invulnerableTime = 0;
+            t.hurt(p.damageSources().indirectMagic(p, p), 1.5f);
+        }
+        return band.age < band.length;
     }
 
     private static void unbind(int caster, Band band) {
@@ -256,23 +297,23 @@ public final class Strange {
     private static boolean startGame(ServerPlayer p) {
         UUID id = p.getUUID();
         if (OPENING.containsKey(id) || PORTALS.containsKey(id)) return false;
-        // where it leads is settled now, so you can see it while it opens
-        Vec3 to = destination(p.serverLevel(), p.position(), p);
-        if (to == null) {
-            say(p, "No safe place found, try again");
-            Abilities.cooldown(p, Ability.PORTAL, 20);
-            return false;
+        // where it leads is loaded in the background, ready before you even cast
+        Search search = SEARCHES.remove(id);
+        if (search != null && !fits(p, search)) {
+            release(search);
+            search = null;
         }
+        if (search == null) search = seek(p);
         Portal portal = new Portal();
         portal.owner = id;
         portal.level = p.serverLevel();
         portal.facing = p.getDirection(); // square to the world, so the view lines up with where you arrive
         Vec3 ahead = Vec3.atLowerCornerOf(portal.facing.getNormal());
         portal.at = p.position().add(ahead.scale(2.5)).add(0, 1.2, 0);
-        portal.to = to;
+        portal.search = search;
         OPENING.put(id, portal);
         tellPortal(portal, 0, GAME_TICKS);
-        sendView(portal);
+        resolve(p, portal);
 
         // keys that no ability or basic Minecraft action uses, so a late press does nothing
         List<Character> pool = new ArrayList<>();
@@ -307,6 +348,7 @@ public final class Strange {
             return;
         }
         portal.age = 0;
+        hold(portal.search, true); // get the land around it ready for arriving
         PORTALS.put(p.getUUID(), portal);
         tellPortal(portal, 4, PORTAL_TICKS);
         Network.around(p, new Network.Anim(p.getId(), ANIM_PORTAL, 30));
@@ -321,8 +363,84 @@ public final class Strange {
     }
 
     private static void close(Portal portal) {
+        release(portal.search);
         tellPortal(portal, 0, 0);
     }
+
+    /** Takes the far side as soon as it has loaded, and shows it. */
+    private static void resolve(ServerPlayer p, Portal portal) {
+        if (portal.to != null || !advance(p, portal.search)) return;
+        portal.to = portal.search.found;
+        sendView(portal);
+    }
+
+    private static Search seek(ServerPlayer p) {
+        Search search = new Search();
+        search.level = p.serverLevel();
+        pick(p, search);
+        return search;
+    }
+
+    /** A random spot 1000 to 1500 blocks away, loading quietly. */
+    private static void pick(ServerPlayer p, Search s) {
+        release(s);
+        var random = p.getRandom();
+        s.found = null;
+        s.age = 0;
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double angle = random.nextDouble() * Math.PI * 2, far = 1050 + random.nextDouble() * 400;
+            s.x = (int) Math.floor(p.getX() + Math.cos(angle) * far);
+            s.z = (int) Math.floor(p.getZ() + Math.sin(angle) * far);
+            if (s.level.getWorldBorder().isWithinBounds(new BlockPos(s.x, 64, s.z))) break;
+        }
+        s.centre = new ChunkPos(s.x >> 4, s.z >> 4);
+        hold(s, false);
+    }
+
+    private static void hold(Search s, boolean wide) {
+        if (s.centre == null || wide && s.wide) return;
+        if (wide) {
+            s.wide = true;
+            int view = Math.min(8, s.level.getServer().getPlayerList().getViewDistance());
+            s.level.getChunkSource().addRegionTicket(TICKET, s.centre, view, s.centre);
+        } else s.level.getChunkSource().addRegionTicket(TICKET, s.centre, 3, s.centre);
+    }
+
+    private static void release(Search s) {
+        if (s == null || s.centre == null) return;
+        s.level.getChunkSource().removeRegionTicket(TICKET, s.centre, 3, s.centre);
+        if (s.wide) {
+            int view = Math.min(8, s.level.getServer().getPlayerList().getViewDistance());
+            s.level.getChunkSource().removeRegionTicket(TICKET, s.centre, view, s.centre);
+        }
+        s.wide = false;
+        s.centre = null;
+    }
+
+    private static boolean fits(ServerPlayer p, Search s) {
+        if (s.level != p.level() || s.centre == null) return false;
+        double away = Math.hypot(s.x - p.getX(), s.z - p.getZ());
+        return away >= 1000 && away <= 1500;
+    }
+
+    /** True once there is somewhere safe to stand; never waits for the world to load. */
+    private static boolean advance(ServerPlayer p, Search s) {
+        if (s.found != null) return true;
+        if (s.centre == null) return false;
+        s.age++;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (s.level.getChunkSource().getChunkNow(s.centre.x + dx, s.centre.z + dz) != null) continue;
+                if (s.age > 1200) pick(p, s); // that one is never coming
+                return false;
+            }
+        }
+        s.found = spot(s);
+        if (s.found == null) pick(p, s); // sea, lava or a cliff: somewhere else
+        return s.found != null;
+    }
+
+
 
     /** The blocks you can see through the portal: those with a face open to the air, ahead of where you land. */
     private static void sendView(Portal portal) {
@@ -360,14 +478,11 @@ public final class Strange {
         Network.in(level, new Network.PortalScene(portal.owner, where, states));
     }
 
-    /** A dry spot to stand on, 1000 to 1500 blocks away in a random direction. */
-    private static Vec3 destination(ServerLevel level, Vec3 from, ServerPlayer p) {
-        var random = p.getRandom();
-        for (int attempt = 0; attempt < 24; attempt++) {
-            double angle = random.nextDouble() * Math.PI * 2, far = 1010 + random.nextDouble() * 480;
-            int x = (int) Math.floor(from.x + Math.cos(angle) * far), z = (int) Math.floor(from.z + Math.sin(angle) * far);
-            if (!level.getWorldBorder().isWithinBounds(new BlockPos(x, 64, z))) continue;
-            level.getChunk(x >> 4, z >> 4); // generate it so we can look at the ground
+    /** A dry spot to stand on, near the middle of the loaded land. */
+    private static Vec3 spot(Search s) {
+        ServerLevel level = s.level;
+        for (int[] off : new int[][]{{0, 0}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}, {11, 11}, {-11, -11}}) {
+            int x = s.x + off[0], z = s.z + off[1];
             if (level.dimensionType().hasCeiling()) {
                 for (int y = 100; y > level.getMinBuildHeight() + 1; y--) {
                     BlockPos at = new BlockPos(x, y, z);
@@ -393,6 +508,17 @@ public final class Strange {
     static void tick(MinecraftServer server) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             UUID id = p.getUUID();
+            toughen(p);
+            if (Power.isStrange(p) && p.isAlive() && !p.isSpectator() && p.tickCount % 10 == 0
+                    && !OPENING.containsKey(id) && !PORTALS.containsKey(id)) { // get the next portal ready
+                Search search = SEARCHES.get(id);
+                if (search == null || !fits(p, search)) {
+                    if (search != null) release(search);
+                    SEARCHES.put(id, seek(p));
+                } else advance(p, search);
+            }
+            Portal waiting = OPENING.containsKey(id) ? OPENING.get(id) : PORTALS.get(id);
+            if (waiting != null && waiting.level == p.level()) resolve(p, waiting);
             Integer shield = SHIELDS.get(id);
             if (shield != null) {
                 if (shield <= 0) SHIELDS.remove(id);
@@ -428,7 +554,7 @@ public final class Strange {
                 close(portal);
                 continue;
             }
-            if (portal.age < 10) continue; // let it open before it takes anyone
+            if (portal.age < 10 || portal.to == null) continue; // let it open before it takes anyone
             for (ServerPlayer p : new ArrayList<>(portal.level.players())) {
                 if (p.isSpectator() || p.getBoundingBox().getCenter().distanceTo(portal.at) > 1.2) continue;
                 portal.level.getChunk((int) Math.floor(portal.to.x) >> 4, (int) Math.floor(portal.to.z) >> 4);
@@ -436,6 +562,10 @@ public final class Strange {
                 p.setDeltaMovement(Vec3.ZERO);
                 p.fallDistance = 0;
                 sound(p, SoundEvents.ENDERMAN_TELEPORT, 0.7f, 0.8f);
+                if (PORTAL_TICKS - portal.age < LINGER) { // stays up for whoever is following
+                    portal.age = PORTAL_TICKS - LINGER;
+                    tellPortal(portal, 4, LINGER);
+                }
             }
         }
     }

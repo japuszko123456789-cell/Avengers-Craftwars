@@ -63,7 +63,7 @@ public final class ClientData {
     public static final Map<Integer, int[]> PUNCHED = new HashMap<>();
     public static int attachedAt;
     public static final int[] COOLDOWN = new int[Ability.values().length];
-    public static int ticks, senseTicks;
+    public static int ticks, senseTicks, anger;
 
     public record Act(int type, int start, int length) {}
     public record Web(int until, int start, boolean cocoon) {}
@@ -110,6 +110,11 @@ public final class ClientData {
         if (mc.level != null) {
             Player p = mc.level.getPlayerByUUID(m.player());
             if (p != null) Power.setFlags(p, m.flags());
+        }
+        var level = Minecraft.getInstance().level;
+        if (level != null) { // the Hulk is a bigger shape
+            var who = level.getPlayerByUUID(m.player());
+            if (who != null) who.refreshDimensions();
         }
     }
 

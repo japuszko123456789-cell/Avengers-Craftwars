@@ -62,6 +62,7 @@ public final class Abilities {
             case COCOON -> cocoon(player);
             case CALL, FLIGHT, BLASTER, UNIBEAM, LASERS -> IronMan.use(player, ability);
             case TIME, SHIELD, BANDS, PORTAL -> Strange.use(player, ability);
+            case SMASH, CLAP, LEAP, THROW -> Hulk.use(player, ability);
             default -> false;
         };
         if (used) {

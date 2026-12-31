@@ -60,9 +60,24 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
 
         boolean suit = Power.suited(player);
         ResourceLocation skin = player.getSkinTextureLocation();
+        ClientData.Act now = ClientData.act(player);
+        float since = now == null ? 0 : ClientData.ticks - now.start() + partialTick;
+        if (Power.isHulk(player)) {
+            if (suit) { // swelling up as he turns
+                float grown = now != null && now.type() == Hulk.ANIM_UP ? Mth.clamp(since / 30, 0, 1) : 1;
+                float scale = 1 + (Hulk.SCALE - 1) * grown * grown * (3 - 2 * grown);
+                if (grown < 1) scale += Mth.sin(since * 2.4f) * 0.04f;
+                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale);
+                return;
+            }
+            if (now != null && now.type() == Hulk.ANIM_DOWN && since < now.length()) { // shrinking back
+                float scale = Hulk.SCALE - (Hulk.SCALE - 1) * Mth.clamp(since / now.length(), 0, 1);
+                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale);
+                return;
+            }
+        }
 
         float[] pieces = Power.isIron(player) ? IronClient.pieces(player, partialTick) : null;
-        if (suit && Power.isStrange(player)) hands(model, pose, buffers, light, player, skin);
         model.setAllVisible(true);
         model.head.visible = model.hat.visible = false;
         if (!suit) {
@@ -75,7 +90,7 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         if (pieces != null) { // your own skin shows until a piece has locked on
             for (int i = 0; i < 5; i++) if (pieces[i] >= 1) hide(model, i);
         }
-        draw(model, pose, buffers, light, suit ? Power.hero(player).suit : skin);
+        draw(model, pose, buffers, light, suit ? Skins.suit(player) : skin);
 
         model.setAllVisible(false);
         model.head.visible = true;
@@ -92,7 +107,7 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             pose.translate(-x, -y, -z);
             model.head.visible = false;
             model.hat.visible = true;
-            draw(model, pose, buffers, light, Power.hero(player).suit);
+            draw(model, pose, buffers, light, Skins.suit(player));
             pose.popPose();
         } else if (pieces == null || pieces[5] < 1) {
             if (open) model.hat.visible = false; // your own face, without your hat poking through
@@ -111,25 +126,6 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
 
         if (pieces != null) pieces(model, pose, buffers, light, player, pieces, age);
         if (suit && IronClient.airborne(player)) thrusters(model, pose, buffers, player, partialTick, age);
-    }
-
-    /** The model your own skin was made for. */
-    public static PlayerModel<AbstractClientPlayer> skinModel(AbstractClientPlayer player) {
-        return "slim".equals(player.getModelName()) && slim != null ? slim : wide;
-    }
-
-    /** His suit has see-through hands: your own arms go underneath, so your hands show. */
-    private static void hands(PlayerModel<AbstractClientPlayer> posed, PoseStack pose, MultiBufferSource buffers,
-                              int light, AbstractClientPlayer player, ResourceLocation skin) {
-        PlayerModel<AbstractClientPlayer> own = skinModel(player);
-        own.young = false;
-        if (own != posed) {
-            own.rightArm.copyFrom(posed.rightArm);
-            own.leftArm.copyFrom(posed.leftArm);
-        }
-        own.setAllVisible(false);
-        own.rightArm.visible = own.leftArm.visible = true;
-        draw(own, pose, buffers, light, skin);
     }
 
     private static void hide(PlayerModel<AbstractClientPlayer> model, int piece) {
@@ -271,6 +267,10 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
                 set(model.leftLeg, -0.8f + speed * 0.5f - sway, 0.1f, -0.1f);
             }
             model.head.xRot = Mth.clamp(model.head.xRot - 0.4f, -1, 0.3f);
+        } else if (Power.isHulk(player)) {
+            if (act != null && ClientData.ticks - act.start() + partialTick < act.length()) {
+                hulkPose(model, act, ClientData.ticks - act.start() + partialTick);
+            }
         } else if (Power.isStrange(player)) {
             if (act != null) strangePose(model, act, ClientData.ticks - act.start() + partialTick);
         } else if (act != null) {
@@ -297,6 +297,40 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         } else if (ClientData.holdsLead(player)) {
             ModelPart main = Hands.mainRight(player) ? model.rightArm : model.leftArm;
             set(main, -0.9f, 0, 0);
+        }
+    }
+
+    private static void hulkPose(PlayerModel<AbstractClientPlayer> model, ClientData.Act act, float t) {
+        float k = IronClient.window(t, 0, 4, act.length() - 4, act.length());
+        if (act.type() == Hulk.ANIM_UP) { // fists out, head back, roaring
+            float shake = Mth.sin(t * 2.1f) * 0.08f;
+            arm(model.rightArm, k, -0.5f + shake, 0, 1.25f);
+            arm(model.leftArm, k, -0.5f - shake, 0, -1.25f);
+            model.head.xRot = Mth.lerp(k, model.head.xRot, -0.7f);
+            model.body.xRot = -0.12f * k;
+        } else if (act.type() == Hulk.ANIM_SMASH) { // up over the head, then down hard
+            float down = Mth.clamp((t - 6) / 3, 0, 1);
+            float aim = Mth.lerp(down, -3.0f, -0.5f);
+            arm(model.rightArm, k, aim, 0, 0.1f);
+            arm(model.leftArm, k, aim, 0, -0.1f);
+            model.body.xRot = (down * 0.45f - (1 - down) * 0.15f) * k;
+        } else if (act.type() == Hulk.ANIM_CLAP) { // wide, then together
+            float shut = Mth.clamp((t - 5) / 2, 0, 1);
+            float open = Mth.lerp(shut, 1.5f, -0.35f);
+            arm(model.rightArm, k, -Mth.HALF_PI, open, 0);
+            arm(model.leftArm, k, -Mth.HALF_PI, -open, 0);
+        } else if (act.type() == Hulk.ANIM_HOLD) {
+            arm(model.rightArm, k, -2.9f, 0, -0.1f);
+            arm(model.leftArm, k, -2.9f, 0, 0.1f);
+        } else if (act.type() == Hulk.ANIM_TOSS) {
+            float aim = Mth.lerp(Mth.clamp(t / 4, 0, 1), -2.9f, -0.9f);
+            arm(model.rightArm, k, aim, 0, 0);
+            arm(model.leftArm, k, aim, 0, 0);
+        } else if (act.type() == Hulk.ANIM_LEAP) {
+            arm(model.rightArm, k, 0.9f, 0, 0.4f);
+            arm(model.leftArm, k, 0.9f, 0, -0.4f);
+            arm(model.rightLeg, k, -0.9f, 0, 0.1f);
+            arm(model.leftLeg, k, 0.5f, 0, -0.1f);
         }
     }
 

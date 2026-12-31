@@ -1,5 +1,9 @@
 package com.avengers.craftwars;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -22,20 +26,18 @@ import java.util.*;
 public final class Magic {
     private static final float[] OPENING = {0.12f, 0.45f, 0.75f, 1.05f, 1.35f};
 
-    /** One block of the far side, ready to draw: its place from the portal and its faces. */
-    static final class Cell {
-        float x, y, z;
-        final List<BakedQuad> quads = new ArrayList<>();
-        final List<float[]> colours = new ArrayList<>();
-        int fluid; // 0 none, 1 water, 2 lava
-    }
-
     static final class Gate {
         Vec3 at;
         Direction facing;
         int stage, until, born;
         float radius, radiusOld;
-        final List<Cell> view = new ArrayList<>();
+        VertexBuffer blocks, liquids; // the far side, kept on the graphics card
+
+        void free() {
+            if (blocks != null) blocks.close();
+            if (liquids != null) liquids.close();
+            blocks = liquids = null;
+        }
 
         float radius(float partial) {
             return radiusOld + (radius - radiusOld) * partial;
@@ -57,6 +59,7 @@ public final class Magic {
     static final Map<Integer, Bound> BANDS = new HashMap<>(); // by caster
 
     static void clear() {
+        GATES.values().forEach(Gate::free);
         GATES.clear();
         STOPS.clear();
         BANDS.clear();
@@ -72,7 +75,10 @@ public final class Magic {
                 if (gate.stage >= 0) { // ran out without being told: close
                     gate.stage = -1;
                     gate.until = ClientData.ticks + 10;
-                } else it.remove();
+                } else {
+                    gate.free();
+                    it.remove();
+                }
             }
         }
         STOPS.values().removeIf(s -> ClientData.ticks > s.until);
@@ -91,9 +97,11 @@ public final class Magic {
             return;
         }
         if (gate == null || gate.stage < 0 || m.stage() == 0) {
+            Gate old = gate;
             gate = new Gate();
             gate.born = ClientData.ticks;
             GATES.put(m.owner(), gate);
+            if (old != null) old.free();
         }
         gate.at = m.at();
         gate.facing = Direction.from2DDataValue(m.facing());
@@ -105,7 +113,7 @@ public final class Magic {
         Gate gate = GATES.get(m.owner());
         Minecraft mc = Minecraft.getInstance();
         if (gate == null || mc.level == null || mc.player == null) return;
-        gate.view.clear();
+        gate.free();
         BlockRenderDispatcher blocks = mc.getBlockRenderer();
         Set<Integer> solid = new HashSet<>();
         BlockState[] states = new BlockState[m.where().length];
@@ -115,35 +123,65 @@ public final class Magic {
                 solid.add(m.where()[i]);
             }
         }
+        BufferBuilder faces = new BufferBuilder(1 << 18), water = new BufferBuilder(1 << 14);
+        faces.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
+        water.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         RandomSource random = RandomSource.create();
         BlockPos here = mc.player.blockPosition();
         for (int i = 0; i < states.length; i++) {
             BlockState state = states[i];
             int at = m.where()[i];
-            Cell cell = new Cell();
             // measured from the portal: the far block you land on lines up with the floor on this side
-            cell.x = (at >> 12 & 63) - 32 - 0.5f;
-            cell.y = (at >> 6 & 63) - 32 - 1.2f;
-            cell.z = (at & 63) - 32 - 0.5f;
-            if (state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) cell.fluid = 2;
-            else if (!state.getFluidState().isEmpty() && state.getRenderShape() != RenderShape.MODEL) cell.fluid = 1;
-            if (state.getRenderShape() == RenderShape.MODEL && !state.is(Blocks.BARRIER)) {
-                var model = blocks.getBlockModel(state);
-                for (Direction face : new Direction[]{Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH,
-                        Direction.WEST, Direction.EAST, null}) {
-                    if (face != null && solid.contains(at + (face.getStepX() << 12) + (face.getStepY() << 6)
-                            + face.getStepZ())) continue;
-                    random.setSeed(42);
-                    for (BakedQuad quad : model.getQuads(state, face, random, ModelData.EMPTY, null)) {
-                        int rgb = quad.isTinted()
-                                ? mc.getBlockColors().getColor(state, mc.level, here, quad.getTintIndex()) : 0xFFFFFF;
-                        cell.quads.add(quad);
-                        cell.colours.add(new float[]{(rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f});
+            float x = (at >> 12 & 63) - 32 - 0.5f, y = (at >> 6 & 63) - 32 - 1.2f, z = (at & 63) - 32 - 0.5f;
+            boolean lava = state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
+            if (lava || !state.getFluidState().isEmpty() && state.getRenderShape() != RenderShape.MODEL) {
+                float top = y + 0.88f;
+                int r = lava ? 255 : 47, g = lava ? 122 : 98, b = lava ? 16 : 200, a = lava ? 255 : 190;
+                water.vertex(x, top, z).color(r, g, b, a).endVertex();
+                water.vertex(x, top, z + 1).color(r, g, b, a).endVertex();
+                water.vertex(x + 1, top, z + 1).color(r, g, b, a).endVertex();
+                water.vertex(x + 1, top, z).color(r, g, b, a).endVertex();
+            }
+            if (state.getRenderShape() != RenderShape.MODEL || state.is(Blocks.BARRIER)) continue;
+            var model = blocks.getBlockModel(state);
+            for (Direction face : new Direction[]{Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH,
+                    Direction.WEST, Direction.EAST, null}) {
+                if (face != null && solid.contains(at + (face.getStepX() << 12) + (face.getStepY() << 6)
+                        + face.getStepZ())) continue;
+                random.setSeed(42);
+                for (BakedQuad quad : model.getQuads(state, face, random, ModelData.EMPTY, null)) {
+                    int rgb = quad.isTinted()
+                            ? mc.getBlockColors().getColor(state, mc.level, here, quad.getTintIndex()) : 0xFFFFFF;
+                    float shade = !quad.isShade() ? 1 : switch (quad.getDirection()) {
+                        case UP -> 1f;
+                        case DOWN -> 0.5f;
+                        case NORTH, SOUTH -> 0.8f;
+                        default -> 0.6f;
+                    };
+                    int[] data = quad.getVertices();
+                    for (int v = 0; v < 4; v++) {
+                        int o = v * (data.length / 4);
+                        faces.vertex(x + Float.intBitsToFloat(data[o]), y + Float.intBitsToFloat(data[o + 1]),
+                                        z + Float.intBitsToFloat(data[o + 2]))
+                                .color((int) ((rgb >> 16 & 255) * shade), (int) ((rgb >> 8 & 255) * shade),
+                                        (int) ((rgb & 255) * shade), 255)
+                                .uv(Float.intBitsToFloat(data[o + 4]), Float.intBitsToFloat(data[o + 5])).endVertex();
                     }
                 }
             }
-            if (!cell.quads.isEmpty() || cell.fluid > 0) gate.view.add(cell);
         }
+        gate.blocks = upload(faces);
+        gate.liquids = upload(water);
+    }
+
+    private static VertexBuffer upload(BufferBuilder builder) {
+        BufferBuilder.RenderedBuffer built = builder.endOrDiscardIfEmpty();
+        if (built == null) return null;
+        VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        buffer.bind();
+        buffer.upload(built);
+        VertexBuffer.unbind();
+        return buffer;
     }
 
     static void frozen(Network.Frozen m) {
