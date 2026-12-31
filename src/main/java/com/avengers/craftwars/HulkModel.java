@@ -78,7 +78,9 @@ final class HulkModel {
 
         ModelPart h = posed.head;
         Vector3f neck = onBack(lean, posed.body.yRot, 0, -13.5f, -3);
-        joint(pose, neck.x, neck.y, neck.z, h.xRot, h.yRot, h.zRot);
+        // looking up, the head would sink into the hump: tip it less, and crane it up and forward instead
+        float up = Math.max(0, -h.xRot);
+        joint(pose, neck.x, neck.y - up * 2.2f, neck.z - up * 3, h.xRot + up * 0.55f, h.yRot, h.zRot);
         draw(pose, out, light, head, 0, 0.5f, -1.2f, 0.95f, 0.9f, 0.95f);
         pose.popPose();
 

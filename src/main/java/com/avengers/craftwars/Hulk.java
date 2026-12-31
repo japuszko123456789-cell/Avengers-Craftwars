@@ -46,6 +46,7 @@ public final class Hulk {
         float anger;
         int calm; // ticks since something last made him angrier
         int sent = -1;
+        int time; // ticks spent big
         int strike, strikeAge; // the anim of a blow on its way
         LivingEntity held;
         int heldAge;
@@ -123,12 +124,14 @@ public final class Hulk {
     static void anger(ServerPlayer p, float amount) {
         if (!Power.isHulk(p) || !p.isAlive() || p.isCreative() && amount < 0 || p.isSpectator()) return;
         Rage r = RAGE.computeIfAbsent(p.getUUID(), k -> new Rage());
+        if (big(p)) amount = Math.min(2, amount * 0.4f); // once big, anger only tops up a little
         r.anger = Math.min(FULL, r.anger + amount);
         r.calm = 0;
     }
 
     private static void transform(ServerPlayer p, Rage r) {
         r.anger = FULL;
+        r.time = 0;
         Power.setFlags(p, Power.flags(p) & ~Power.SUIT_OFF);
         Network.sync(p);
         p.stopRiding();
@@ -313,14 +316,15 @@ public final class Hulk {
             r.calm++;
             boolean bad = p.getActiveEffects().stream()
                     .anyMatch(e -> e.getEffect().getCategory() == MobEffectCategory.HARMFUL);
-            if (bad) r.anger = Math.min(FULL, r.anger + 0.12f);
+            if (bad) r.anger = Math.min(FULL, r.anger + (big(p) ? 0.01f : 0.12f));
             if (!big(p)) {
                 if (r.anger >= FULL) transform(p, r);
                 else if (!bad && r.calm > 100) r.anger = Math.max(0, r.anger - 0.1f);
             } else {
                 empower(p);
                 dropArmour(p);
-                if (!bad) r.anger = Math.max(0, r.anger - 0.07f); // about 70 seconds from full
+                // steady for 20 seconds, then he tires faster the longer he stays big
+                r.anger = Math.max(0, r.anger - 0.05f - Math.max(0, ++r.time - 400) * 0.00006f);
                 if (r.anger <= 0) revert(p, r);
                 else act(p, r);
             }
