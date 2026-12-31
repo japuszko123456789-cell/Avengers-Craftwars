@@ -69,7 +69,7 @@ public class Hud implements IGuiOverlay {
             boolean active = a == Ability.SWING && ClientData.SWINGS.containsKey(mc.player.getUUID())
                     || a == Ability.BARRIER && ClientData.TETHERS.containsKey(mc.player.getUUID())
                     || a == Ability.FLIGHT && Power.flying(mc.player)
-                    || a == Ability.LEVITATE && mc.player.getAbilities().flying;
+                    || a == Ability.TIME && Magic.stopping(mc.player);
 
             g.pose().pushPose();
             g.pose().translate(x + SLOT / 2f, slotY + SLOT / 2f - (active ? 2 : 0), 0);

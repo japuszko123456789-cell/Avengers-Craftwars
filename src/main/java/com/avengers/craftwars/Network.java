@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "11", "11"::equals, "11"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "12", "12"::equals, "12"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -38,8 +38,13 @@ public final class Network {
     public record Wrap(int entity, int hits) {}
     public record Blast(int shooter, int bolt, Vec3 to, boolean rightHand, boolean stop) {}
     public record PortalGame(String keys) {}
+    public record PortalShape(UUID owner, Vec3 at, int facing, int stage, int ticks) {}
+    public record PortalScene(UUID owner, int[] where, int[] states) {}
+    public record Frozen(int caster, Vec3 at, int[] entities, int ticks) {}
+    public record Bands(int caster, int target, int ticks) {}
     // client to server
     public record PortalResult(boolean won) {}
+    public record PortalProgress(int hits) {}
     public record Use(int ability) {}
     public record SwingInput(boolean on, Vec3 anchor) {}
     public record Toggle(int flag) {}
@@ -132,6 +137,22 @@ public final class Network {
                 m -> ClientData.blast(m));
         toClient(PortalGame.class, (m, b) -> b.writeUtf(m.keys()), b -> new PortalGame(b.readUtf()),
                 m -> PortalScreen.open(m));
+        toClient(PortalShape.class, (m, b) -> {
+                    b.writeUUID(m.owner()); vec(b, m.at()); b.writeVarInt(m.facing()); b.writeVarInt(m.stage());
+                    b.writeVarInt(m.ticks());
+                },
+                b -> new PortalShape(b.readUUID(), vec(b), b.readVarInt(), b.readVarInt(), b.readVarInt()),
+                m -> Magic.portal(m));
+        toClient(PortalScene.class, (m, b) -> { b.writeUUID(m.owner()); b.writeVarIntArray(m.where()); b.writeVarIntArray(m.states()); },
+                b -> new PortalScene(b.readUUID(), b.readVarIntArray(), b.readVarIntArray()), m -> Magic.scene(m));
+        toClient(Frozen.class, (m, b) -> {
+                    b.writeVarInt(m.caster()); vec(b, m.at()); b.writeVarIntArray(m.entities()); b.writeVarInt(m.ticks());
+                },
+                b -> new Frozen(b.readVarInt(), vec(b), b.readVarIntArray(), b.readVarInt()), m -> Magic.frozen(m));
+        toClient(Bands.class, (m, b) -> { b.writeVarInt(m.caster()); b.writeVarInt(m.target()); b.writeVarInt(m.ticks()); },
+                b -> new Bands(b.readVarInt(), b.readVarInt(), b.readVarInt()), m -> Magic.bands(m));
+        toServer(PortalProgress.class, (m, b) -> b.writeVarInt(m.hits()), b -> new PortalProgress(b.readVarInt()),
+                (p, m) -> Strange.progress(p, m.hits()));
         toServer(PortalResult.class, (m, b) -> b.writeBoolean(m.won()), b -> new PortalResult(b.readBoolean()),
                 (p, m) -> Strange.result(p, m.won()));
         toServer(Use.class, (m, b) -> b.writeVarInt(m.ability()), b -> new Use(b.readVarInt()),
@@ -177,6 +198,10 @@ public final class Network {
     /** To everyone who can see this entity, including itself if it is a player. */
     public static void around(Entity entity, Object message) {
         CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity), message);
+    }
+
+    public static void in(net.minecraft.server.level.ServerLevel level, Object message) {
+        CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), message);
     }
 
     public static void to(ServerPlayer player, Object message) {

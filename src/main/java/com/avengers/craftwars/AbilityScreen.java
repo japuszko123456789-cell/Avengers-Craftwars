@@ -136,7 +136,7 @@ public class AbilityScreen extends Screen {
         }
         String info = slots[selected].description;
         label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 55, 0x303030);
-        String tip = strange ? "Levitation: Space up, Shift down"
+        String tip = strange ? "Portal: hit 4 keys as the ring closes"
                 : iron ? "Flight: Space up, Shift down" : "Swing: scroll to change web length";
         label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 68, 0x606060);
         super.render(g, mouseX, mouseY, partialTick);

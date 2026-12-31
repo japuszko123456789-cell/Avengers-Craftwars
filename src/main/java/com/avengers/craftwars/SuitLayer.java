@@ -62,6 +62,7 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         ResourceLocation skin = player.getSkinTextureLocation();
 
         float[] pieces = Power.isIron(player) ? IronClient.pieces(player, partialTick) : null;
+        if (suit && Power.isStrange(player)) hands(model, pose, buffers, light, player, skin);
         model.setAllVisible(true);
         model.head.visible = model.hat.visible = false;
         if (!suit) {
@@ -110,6 +111,25 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
 
         if (pieces != null) pieces(model, pose, buffers, light, player, pieces, age);
         if (suit && IronClient.airborne(player)) thrusters(model, pose, buffers, player, partialTick, age);
+    }
+
+    /** The model your own skin was made for. */
+    public static PlayerModel<AbstractClientPlayer> skinModel(AbstractClientPlayer player) {
+        return "slim".equals(player.getModelName()) && slim != null ? slim : wide;
+    }
+
+    /** His suit has see-through hands: your own arms go underneath, so your hands show. */
+    private static void hands(PlayerModel<AbstractClientPlayer> posed, PoseStack pose, MultiBufferSource buffers,
+                              int light, AbstractClientPlayer player, ResourceLocation skin) {
+        PlayerModel<AbstractClientPlayer> own = skinModel(player);
+        own.young = false;
+        if (own != posed) {
+            own.rightArm.copyFrom(posed.rightArm);
+            own.leftArm.copyFrom(posed.leftArm);
+        }
+        own.setAllVisible(false);
+        own.rightArm.visible = own.leftArm.visible = true;
+        draw(own, pose, buffers, light, skin);
     }
 
     private static void hide(PlayerModel<AbstractClientPlayer> model, int piece) {
@@ -284,12 +304,16 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
     private static void strangePose(PlayerModel<AbstractClientPlayer> model, ClientData.Act act, float t) {
         float k = IronClient.window(t, 0, 5, act.length() - 6, act.length());
         float aim = -Mth.HALF_PI + model.head.xRot;
-        if (act.type() == Strange.ANIM_WHIP) {
-            arm(model.rightArm, k, aim + Mth.sin(t * 0.5f) * 0.2f, model.head.yRot, 0);
-            arm(model.leftArm, k, -0.6f, 0.3f, -0.5f);
+        if (act.type() == Strange.ANIM_BANDS) { // both hands throw
+            arm(model.rightArm, k, aim + Mth.sin(t * 0.5f) * 0.15f, model.head.yRot - 0.25f, 0);
+            arm(model.leftArm, k, aim - Mth.sin(t * 0.5f) * 0.15f, model.head.yRot + 0.25f, 0);
         } else if (act.type() == Strange.ANIM_SHIELD) {
             arm(model.rightArm, k, aim, -0.35f, 0);
             arm(model.leftArm, k, aim, 0.35f, 0);
+        } else if (act.type() == Strange.ANIM_TIME) { // wrists together at the chest, turning the stone
+            float turn = Mth.sin(t * 0.3f) * 0.15f;
+            arm(model.rightArm, k, -1.25f + turn, -0.55f, 0);
+            arm(model.leftArm, k, -1.25f - turn, 0.55f, 0);
         } else if (act.type() == Strange.ANIM_PORTAL) { // one hand held out, the other circles
             arm(model.leftArm, k, aim, 0.15f, 0);
             arm(model.rightArm, k, aim + Mth.sin(t * 0.7f) * 0.4f, Mth.cos(t * 0.7f) * 0.4f - 0.15f, 0);
