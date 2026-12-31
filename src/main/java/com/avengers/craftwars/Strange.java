@@ -7,10 +7,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -151,21 +147,6 @@ public final class Strange {
         }
         sound(p, SoundEvents.AMETHYST_BLOCK_HIT, 1f, 0.7f);
         return true;
-    }
-
-    /** The Sorcerer Supreme is tougher than he looks: five more hearts and a harder punch. */
-    private static void toughen(ServerPlayer p) {
-        boolean on = Power.isStrange(p);
-        boost(p, Attributes.MAX_HEALTH, new UUID(0x417663537472L, 1), 10, on);
-        boost(p, Attributes.ATTACK_DAMAGE, new UUID(0x417663537472L, 2), 4, on);
-        if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
-    }
-
-    private static void boost(ServerPlayer p, Attribute attribute, UUID id, double amount, boolean on) {
-        AttributeInstance a = p.getAttribute(attribute);
-        if (a == null || on == (a.getModifier(id) != null)) return;
-        if (on) a.addTransientModifier(new AttributeModifier(id, "Sorcery", amount, AttributeModifier.Operation.ADDITION));
-        else a.removeModifier(id);
     }
 
     // ---- time stone ----
@@ -508,7 +489,6 @@ public final class Strange {
     static void tick(MinecraftServer server) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             UUID id = p.getUUID();
-            toughen(p);
             if (Power.isStrange(p) && p.isAlive() && !p.isSpectator() && p.tickCount % 10 == 0
                     && !OPENING.containsKey(id) && !PORTALS.containsKey(id)) { // get the next portal ready
                 Search search = SEARCHES.get(id);

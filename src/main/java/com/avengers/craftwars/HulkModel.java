@@ -22,7 +22,7 @@ final class HulkModel {
     /** A skin box and its outer layer. */
     private record Piece(ModelPart base, ModelPart over) {}
 
-    private static Piece chest, hump, belly, head, rightShoulder, rightUpper, rightLower, rightFist, leftShoulder,
+    private static Piece seat, chest, hump, belly, head, rightShoulder, rightUpper, rightLower, rightFist, leftShoulder,
             leftUpper, leftLower, leftFist, rightThigh, rightShin, leftThigh, leftShin;
     private static final float HUNCH = 0.38f, HIPS = 14;
 
@@ -38,6 +38,8 @@ final class HulkModel {
     }
 
     private static void build() {
+        ModelPart under = box(16, 16, -4, 0, -2, 8, 1, 4, 0); // its underside is the dark of the shorts
+        seat = new Piece(under, under);
         chest = piece(16, 16, 16, 32, 0, 8, 7, 4);
         hump = piece(16, 16, 16, 32, 0, 8, 3, 4);
         belly = piece(16, 23, 16, 39, 0, 8, 5, 4);
@@ -69,6 +71,7 @@ final class HulkModel {
         float lean = HUNCH + posed.body.xRot;
         joint(pose, 0, HIPS, 1, lean, posed.body.yRot, posed.body.zRot);
         draw(pose, out, light, belly, 0, -5.5f, 0, 1.35f, 1.2f, 1.4f);
+        draw(pose, out, light, seat, 0, 0.7f, 0, 1.45f, 0.2f, 1.55f); // closes the belly from below
         draw(pose, out, light, chest, 0, -13.6f, 0, 2.05f, 1.25f, 2.0f);
         draw(pose, out, light, hump, 0, -16.4f, 1.6f, 1.65f, 1.2f, 1.8f);
         pose.popPose();

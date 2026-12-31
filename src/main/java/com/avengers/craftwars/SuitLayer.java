@@ -67,12 +67,12 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
                 float grown = now != null && now.type() == Hulk.ANIM_UP ? Mth.clamp(since / 30, 0, 1) : 1;
                 float scale = 1 + (Hulk.SCALE - 1) * grown * grown * (3 - 2 * grown);
                 if (grown < 1) scale += Mth.sin(since * 2.4f) * 0.04f;
-                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale);
+                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale * fit(pose));
                 return;
             }
             if (now != null && now.type() == Hulk.ANIM_DOWN && since < now.length()) { // shrinking back
                 float scale = Hulk.SCALE - (Hulk.SCALE - 1) * Mth.clamp(since / now.length(), 0, 1);
-                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale);
+                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale * fit(pose));
                 return;
             }
         }
@@ -332,6 +332,11 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             arm(model.rightLeg, k, -0.9f, 0, 0.1f);
             arm(model.leftLeg, k, 0.5f, 0, -0.1f);
         }
+    }
+
+    /** In the inventory and the H menu the player is drawn many times larger; there he shrinks to fit. */
+    private static float fit(PoseStack pose) {
+        return pose.last().pose().getScale(new org.joml.Vector3f()).x() > 4 ? 0.55f : 1;
     }
 
     /** Arms for his spells; they ease in and out. */
