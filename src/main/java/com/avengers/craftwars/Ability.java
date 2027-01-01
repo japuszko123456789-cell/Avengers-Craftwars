@@ -17,7 +17,11 @@ public enum Ability {
     SMASH("Smash", "smash", "Both fists into the ground.", 100),
     CLAP("Thunder Clap", "clap", "A clap that blows everything away.", 160),
     LEAP("Leap", "leap", "Jump far where you look, land hard.", 60),
-    THROW("Grab and Throw", "throw", "Lift a creature. Press again to hurl it.", 100);
+    THROW("Grab and Throw", "throw", "Lift a creature. Press again to hurl it.", 100),
+    VINE("Vine Lash", "vine", "Your arm runs through a whole line.", 80),
+    BARKDOME("We Are Groot", "barkdome", "A ball of branches keeps all inside safe.", 500),
+    FIREFLIES("Fireflies", "fireflies", "Light, healing, and shows hidden mobs.", 600),
+    ROOTS("Root Grip", "roots", "Roots hold everything around you.", 300);
 
     public final String title, icon, description;
     public final int cooldown; // ticks, 20 = 1 second

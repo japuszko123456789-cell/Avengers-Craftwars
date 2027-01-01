@@ -473,12 +473,37 @@ public final class ClientEvents {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void hideItems(RenderPlayerEvent.Pre event) {
         Player p = event.getEntity();
-        if (!ClientData.SWINGS.containsKey(p.getUUID()) && !Hulk.big(p)) return;
+        if (!ClientData.SWINGS.containsKey(p.getUUID()) && !Hulk.big(p) && !Groot.big(p)) return;
         var inventory = p.getInventory();
         HIDDEN.put(p.getUUID(), new net.minecraft.world.item.ItemStack[]{
                 inventory.items.get(inventory.selected), inventory.offhand.get(0)});
         inventory.items.set(inventory.selected, net.minecraft.world.item.ItemStack.EMPTY);
         inventory.offhand.set(0, net.minecraft.world.item.ItemStack.EMPTY);
+    }
+
+    private static final java.util.Map<java.util.UUID, net.minecraft.world.item.ItemStack[]> ARMOUR = new java.util.HashMap<>();
+
+    /** Plates made for a person would float around a tree: they still protect him, but are not drawn. */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void hideArmour(RenderPlayerEvent.Pre event) {
+        Player p = event.getEntity();
+        if (!Groot.big(p)) return;
+        var worn = p.getInventory().armor;
+        ARMOUR.put(p.getUUID(), worn.toArray(new net.minecraft.world.item.ItemStack[0]));
+        for (int i = 0; i < worn.size(); i++) worn.set(i, net.minecraft.world.item.ItemStack.EMPTY);
+    }
+
+    @SubscribeEvent
+    public static void showArmour(RenderPlayerEvent.Post event) {
+        var worn = ARMOUR.remove(event.getEntity().getUUID());
+        if (worn == null) return;
+        for (int i = 0; i < worn.length; i++) event.getEntity().getInventory().armor.set(i, worn[i]);
+    }
+
+    /** What a big hero is holding, so his own model can put it in the right hand: main, then off. */
+    static net.minecraft.world.item.ItemStack[] held(Player p) {
+        var held = HIDDEN.get(p.getUUID());
+        return held != null ? held : new net.minecraft.world.item.ItemStack[]{p.getMainHandItem(), p.getOffhandItem()};
     }
 
     @SubscribeEvent

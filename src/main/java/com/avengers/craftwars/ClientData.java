@@ -63,7 +63,9 @@ public final class ClientData {
     public static final Map<Integer, int[]> PUNCHED = new HashMap<>();
     public static int attachedAt;
     public static final int[] COOLDOWN = new int[Ability.values().length];
-    public static int ticks, senseTicks, anger;
+    public static int ticks, senseTicks, anger; // anger is in tenths of a percent
+    public static float angerShown; // what the bar draws, easing towards it
+    public static long angerDrawn;
 
     public record Act(int type, int start, int length) {}
     public record Web(int until, int start, boolean cocoon) {}

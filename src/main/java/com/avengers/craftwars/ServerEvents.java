@@ -1,5 +1,6 @@
 package com.avengers.craftwars;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -50,6 +51,7 @@ public class ServerEvents {
         IronMan.stop(player);
         Strange.stop(player);
         Hulk.stop(player);
+        Groot.stop(player);
     }
 
     /** Your hands are on the web: no items while swinging (either side of the game). */
@@ -88,6 +90,7 @@ public class ServerEvents {
         if (event.getEntity() instanceof ServerPlayer p) {
             Strange.stop(p);
             Hulk.stop(p);
+            Groot.stop(p);
         }
     }
 
@@ -101,6 +104,7 @@ public class ServerEvents {
         Webs.tick(event.getServer());
         Strange.tick(event.getServer());
         Hulk.tick(event.getServer());
+        Groot.tick(event.getServer());
         for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) sense(p);
     }
 
@@ -150,6 +154,12 @@ public class ServerEvents {
         if (!e.level().isClientSide && Strange.frozen(e) && !e.isDeadOrDying()) event.setCanceled(true);
     }
 
+    /** Whatever he types, this is what comes out. */
+    @SubscribeEvent
+    public void onChat(net.minecraftforge.event.ServerChatEvent event) {
+        if (Groot.big(event.getPlayer())) event.setMessage(Component.literal("I am Groot."));
+    }
+
     @SubscribeEvent
     public void onAttack(LivingAttackEvent event) {
         // Cocooned creatures cannot hurt anyone
@@ -158,7 +168,13 @@ public class ServerEvents {
             return;
         }
         // nor can anything his magic is holding
-        if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && (Strange.helpless(attacker) || Hulk.holding(attacker))) {
+        if (event.getSource().getDirectEntity() instanceof LivingEntity attacker && (Strange.helpless(attacker) || Hulk.holding(attacker) || Groot.rooted(attacker))) {
+            event.setCanceled(true);
+            return;
+        }
+        // inside his ball of branches, nothing from outside gets through
+        if (!event.getEntity().level().isClientSide
+                && Groot.shields(event.getEntity(), event.getSource().getSourcePosition())) {
             event.setCanceled(true);
             return;
         }
@@ -199,6 +215,7 @@ public class ServerEvents {
         Webs.reset();
         Strange.reset();
         Hulk.reset();
+        Groot.reset();
         dodges.clear();
         SWINGING.clear();
     }
@@ -216,6 +233,7 @@ public class ServerEvents {
             IronMan.stop(p);
             Strange.stop(p);
             Hulk.stop(p);
+            Groot.stop(p);
         }
         refresh(event.getEntity());
     }
@@ -227,6 +245,7 @@ public class ServerEvents {
             IronMan.stop(p);
             Strange.stop(p);
             Hulk.stop(p);
+            Groot.stop(p);
         }
         refresh(event.getEntity());
     }
@@ -277,6 +296,10 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onSize(net.minecraftforge.event.entity.EntityEvent.Size event) {
+        if (event.getEntity() instanceof Player p && Groot.big(p)) {
+            event.setNewSize(event.getNewSize().scale(Groot.WIDE, Groot.TALL));
+            event.setNewEyeHeight(event.getNewEyeHeight() * Groot.TALL);
+        }
         if (event.getEntity() instanceof Player p && Hulk.big(p)) {
             event.setNewSize(event.getNewSize().scale(1.42f, 1.42f));
             event.setNewEyeHeight(event.getNewEyeHeight() * 1.36f);

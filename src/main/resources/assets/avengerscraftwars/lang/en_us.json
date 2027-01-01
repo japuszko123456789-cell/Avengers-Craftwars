@@ -1,13 +1,13 @@
 {
   "item.avengerscraftwars.spider_syringe": "Spider-Man Power Syringe",
   "key.categories.avengerscraftwars": "Avengers Craftwars",
-  "key.avengerscraftwars.swing": "Ability 1 (Web Swing / Call Suit / Flight / Time Stone / Smash)",
-  "key.avengerscraftwars.shot": "Ability 3 (Web Burst / Unibeam / Crimson Bands / Leap)",
+  "key.avengerscraftwars.swing": "Ability 1 (Web Swing / Call Suit / Flight / Time Stone / Leap / Vine Lash)",
+  "key.avengerscraftwars.shot": "Ability 3 (Web Burst / Unibeam / Crimson Bands / Smash / Fireflies)",
   "key.avengerscraftwars.menu": "Abilities Menu",
   "itemGroup.avengerscraftwars.spiderman": "Avengers Heroes",
   "key.avengerscraftwars.lead": "Lead / Unlead Cocoon",
-  "key.avengerscraftwars.barrier": "Ability 2 (Web Barrier / Repulsors / Mystic Shield)",
-  "key.avengerscraftwars.web_cocoon": "Ability 4 (Web Cocoon / Wrist Lasers / Sling Ring Portal)",
+  "key.avengerscraftwars.barrier": "Ability 2 (Web Barrier / Repulsors / Mystic Shield / Thunder Clap / We Are Groot)",
+  "key.avengerscraftwars.web_cocoon": "Ability 4 (Web Cocoon / Wrist Lasers / Sling Ring Portal / Grab and Throw / Root Grip)",
   "key.avengerscraftwars.toggle_mask": "Mask / Faceplate",
   "key.avengerscraftwars.toggle_suit": "Suit On/Off",
   "item.avengerscraftwars.empty_syringe": "Empty Syringe (removes powers)",
@@ -15,5 +15,6 @@
   "key.avengerscraftwars.characters": "Choose character",
   "entity.avengerscraftwars.character": "Character",
   "item.avengerscraftwars.doctorstrange_syringe": "Doctor Strange Power Syringe",
-  "item.avengerscraftwars.hulk_syringe": "Hulk Power Syringe"
+  "item.avengerscraftwars.hulk_syringe": "Hulk Power Syringe",
+  "item.avengerscraftwars.groot_syringe": "Groot Power Syringe"
 }

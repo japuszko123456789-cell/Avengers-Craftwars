@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 public final class Network {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "13", "13"::equals, "13"::equals);
+            new ResourceLocation(CraftwarsMod.ID, "main"), () -> "14", "14"::equals, "14"::equals);
 
     // server to client
     public record State(UUID player, int flags) {}
@@ -39,6 +39,7 @@ public final class Network {
     public record Blast(int shooter, int bolt, Vec3 to, boolean rightHand, boolean stop) {}
     public record PortalGame(String keys) {}
     public record Anger(int value) {}
+    public record Vine(int caster, int kind, net.minecraft.world.phys.Vec3 at, int ticks, float size) {}
     public record PortalShape(UUID owner, Vec3 at, int facing, int stage, int ticks) {}
     public record PortalScene(UUID owner, int[] where, int[] states) {}
     public record Frozen(int caster, Vec3 at, int[] entities, int ticks) {}
@@ -140,6 +141,10 @@ public final class Network {
                 m -> PortalScreen.open(m));
         toClient(Anger.class, (m, b) -> b.writeVarInt(m.value()), b -> new Anger(b.readVarInt()),
                 m -> ClientData.anger = m.value());
+        toClient(Vine.class, (m, b) -> { b.writeVarInt(m.caster()); b.writeVarInt(m.kind()); vec(b, m.at());
+                    b.writeVarInt(m.ticks()); b.writeFloat(m.size()); },
+                b -> new Vine(b.readVarInt(), b.readVarInt(), vec(b), b.readVarInt(), b.readFloat()),
+                m -> GrootFx.add(m));
         toClient(PortalShape.class, (m, b) -> {
                     b.writeUUID(m.owner()); vec(b, m.at()); b.writeVarInt(m.facing()); b.writeVarInt(m.stage());
                     b.writeVarInt(m.ticks());
@@ -182,6 +187,10 @@ public final class Network {
         toServer(Toggle.class, (m, b) -> b.writeVarInt(m.flag()), b -> new Toggle(b.readVarInt()), (p, m) -> {
             if (Power.isIron(p) && m.flag() == Power.SUIT_OFF) {
                 IronMan.toggleSuit(p);
+                return;
+            }
+            if (Power.isGroot(p) && m.flag() == Power.SUIT_OFF) {
+                Groot.toggle(p);
                 return;
             }
             if ((Power.isSpider(p) || Power.isIron(p) && Power.suited(p))
