@@ -1,0 +1,59 @@
+> gamerule doDaylightCycle false => Gamerule doDaylightCycle is now set to: false
+
+> gamerule doMobSpawning false => Gamerule doMobSpawning is now set to: false
+
+> time set noon => Set the time to 6000
+
+> weather clear => Set the weather to clear
+
+> kill @e[type=!player] => Killed 82 entities
+
+> gamemode survival Dev => 
+> tp Dev 0.5 -60 0.5 0 5 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> item replace entity Dev hotbar.0 with avengerscraftwars:hulk_syringe => Replaced a slot on Dev with [Hulk Power Syringe]
+
+> item replace entity Dev hotbar.0 with minecraft:air => Replaced a slot on Dev with [Air]
+
+> kill @e[type=!player] => Killed 164 entities
+
+> damage Dev 9 minecraft:generic => Applied 9.0 damage to Dev
+
+> damage Dev 9 minecraft:generic => Applied 9.0 damage to Dev
+
+> effect give Dev minecraft:instant_health 1 3 => Applied effect Instant Health to Dev
+
+> damage Dev 3 minecraft:generic => Applied 3.0 damage to Dev
+
+> kill @e[type=!player] => Killed 222 entities
+
+> effect give Dev minecraft:instant_health 1 3 => Applied effect Instant Health to Dev
+
+> item replace entity Dev hotbar.0 with minecraft:diamond_sword => Replaced a slot on Dev with [Diamond Sword]
+
+> tp Dev 0.5 -60 0.5 0 0 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 0 25 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 45 0 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 45 25 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 90 0 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 90 25 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 -45 0 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 -45 25 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 -90 0 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 -90 25 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 180 0 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> tp Dev 0.5 -60 0.5 180 25 => Teleported Dev to 0.500000, -60.000000, 0.500000
+
+> stop => Stopping the server
+
