@@ -2,6 +2,10 @@ package com.avengers.craftwars;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.*;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -20,20 +24,20 @@ import org.joml.Vector3f;
  */
 final class HulkModel {
     /** A skin box and its outer layer. */
-    private record Piece(ModelPart base, ModelPart over) {}
+    record Piece(ModelPart base, ModelPart over) {}
 
     private static Piece seat, chest, hump, belly, head, rightShoulder, rightUpper, rightLower, rightFist, leftShoulder,
             leftUpper, leftLower, leftFist, rightThigh, rightShin, leftThigh, leftShin;
     private static final float HUNCH = 0.38f, HIPS = 14;
 
-    private static ModelPart box(int u, int v, float x, float y, float z, float w, float h, float d, float grow) {
+    static ModelPart box(int u, int v, float x, float y, float z, float w, float h, float d, float grow) {
         MeshDefinition mesh = new MeshDefinition();
         mesh.getRoot().addOrReplaceChild("box", CubeListBuilder.create().texOffs(u, v)
                 .addBox(x, y, z, w, h, d, new CubeDeformation(grow)), PartPose.ZERO);
         return LayerDefinition.create(mesh, 64, 64).bakeRoot().getChild("box");
     }
 
-    private static Piece piece(int u, int v, int ou, int ov, float y, float w, float h, float d) {
+    static Piece piece(int u, int v, int ou, int ov, float y, float w, float h, float d) {
         return new Piece(box(u, v, -w / 2, y, -d / 2, w, h, d, 0), box(ou, ov, -w / 2, y, -d / 2, w, h, d, 0.25f));
     }
 
@@ -60,7 +64,7 @@ final class HulkModel {
 
     /** Drawn in the player model's space, moving with whatever pose the ordinary parts are in. */
     static void render(PoseStack pose, MultiBufferSource buffers, int light, ResourceLocation texture,
-                       PlayerModel<AbstractClientPlayer> posed, float scale) {
+                       PlayerModel<AbstractClientPlayer> posed, float scale, AbstractClientPlayer player) {
         if (chest == null) build();
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(texture));
         pose.pushPose();
@@ -95,6 +99,9 @@ final class HulkModel {
             draw(pose, out, light, armPieces[i][1], 0, 0, 0, 1.8f, 1.35f, 1.8f);
             draw(pose, out, light, armPieces[i][2], side * 0.4f, 5.2f, 0, 2.3f, 1.35f, 2.3f);
             draw(pose, out, light, armPieces[i][3], side * 0.4f, 12.8f, 0, 2.55f, 2.2f, 2.55f);
+            if (hold(pose, buffers, light, player, i == 0, side * 0.4f, 15.0f, 5.1f)) {
+                out = buffers.getBuffer(RenderType.entityTranslucent(texture)); // the item used another buffer
+            }
             pose.popPose();
         }
 
@@ -110,18 +117,45 @@ final class HulkModel {
         pose.popPose();
     }
 
+    /**
+     * Puts what is in this hand into the fist, at (x, y) in the arm's space. A handle goes through the
+     * middle of the fist; a block or anything else small would vanish inside, so it sits at its front.
+     */
+    static boolean hold(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player,
+                        boolean right, float x, float y, float front) {
+        boolean main = right == (player.getMainArm() == HumanoidArm.RIGHT);
+        ItemStack stack = ClientEvents.held(player)[main ? 0 : 1];
+        if (stack.isEmpty()) return false;
+        Item item = stack.getItem();
+        boolean handle = item instanceof TieredItem || item instanceof TridentItem || item instanceof ProjectileWeaponItem
+                || item instanceof FishingRodItem || item instanceof SyringeItem;
+        boolean block = item instanceof BlockItem;
+        pose.pushPose();
+        pose.translate(x / 16, y / 16, (handle ? 0 : -front) / 16);
+        pose.mulPose(Axis.XP.rotationDegrees(-90));
+        pose.mulPose(Axis.YP.rotationDegrees(180));
+        float size = handle ? 1.15f : block ? 1.5f : 1.3f;
+        pose.scale(size, size, size);
+        if (block) pose.translate(0, -2.5 / 16, 0); // block models sit a little above the grip
+        Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().renderItem(player, stack,
+                right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
+                !right, pose, buffers, light);
+        pose.popPose();
+        return true;
+    }
+
     /** Where a spot on the hunched back ends up. */
     private static Vector3f onBack(float lean, float turn, float x, float y, float z) {
         return new Quaternionf().rotationZYX(0, turn, lean).transform(new Vector3f(x, y, z)).add(0, HIPS, 1);
     }
 
-    private static void joint(PoseStack pose, float x, float y, float z, float xRot, float yRot, float zRot) {
+    static void joint(PoseStack pose, float x, float y, float z, float xRot, float yRot, float zRot) {
         pose.pushPose();
         pose.translate(x / 16, y / 16, z / 16);
         pose.mulPose(new Quaternionf().rotationZYX(zRot, yRot, xRot));
     }
 
-    private static void draw(PoseStack pose, VertexConsumer out, int light, Piece piece,
+    static void draw(PoseStack pose, VertexConsumer out, int light, Piece piece,
                              float x, float y, float z, float sx, float sy, float sz) {
         pose.pushPose();
         pose.translate(x / 16, y / 16, z / 16);

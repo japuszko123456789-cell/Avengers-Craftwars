@@ -27,6 +27,8 @@ public class CraftwarsMod {
             () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.DOCTOR_STRANGE, false));
     public static final RegistryObject<Item> HULK_SYRINGE = ITEMS.register("hulk_syringe",
             () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.HULK, false));
+    public static final RegistryObject<Item> GROOT_SYRINGE = ITEMS.register("groot_syringe",
+            () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.GROOT, false));
     public static final RegistryObject<Item> EMPTY_SYRINGE = ITEMS.register("empty_syringe",
             () -> new SyringeItem(new Item.Properties().stacksTo(1), Hero.SPIDERMAN, true));
 
@@ -39,6 +41,7 @@ public class CraftwarsMod {
                 out.accept(IRON_SYRINGE.get());
                 out.accept(STRANGE_SYRINGE.get());
                 out.accept(HULK_SYRINGE.get());
+                out.accept(GROOT_SYRINGE.get());
                 out.accept(EMPTY_SYRINGE.get());
             })
             .build());

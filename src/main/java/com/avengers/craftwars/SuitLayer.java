@@ -62,17 +62,21 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         ResourceLocation skin = player.getSkinTextureLocation();
         ClientData.Act now = ClientData.act(player);
         float since = now == null ? 0 : ClientData.ticks - now.start() + partialTick;
+        if (suit && Power.isGroot(player)) {
+            GrootModel.render(pose, buffers, light, Skins.suit(player), model, fit(pose, 0.75f), player);
+            return;
+        }
         if (Power.isHulk(player)) {
             if (suit) { // swelling up as he turns
                 float grown = now != null && now.type() == Hulk.ANIM_UP ? Mth.clamp(since / 30, 0, 1) : 1;
                 float scale = 1 + (Hulk.SCALE - 1) * grown * grown * (3 - 2 * grown);
                 if (grown < 1) scale += Mth.sin(since * 2.4f) * 0.04f;
-                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale * fit(pose));
+                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale * fit(pose, 0.55f), player);
                 return;
             }
             if (now != null && now.type() == Hulk.ANIM_DOWN && since < now.length()) { // shrinking back
                 float scale = Hulk.SCALE - (Hulk.SCALE - 1) * Mth.clamp(since / now.length(), 0, 1);
-                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale * fit(pose));
+                HulkModel.render(pose, buffers, light, Skins.suit(player), model, scale * fit(pose, 0.55f), player);
                 return;
             }
         }
@@ -271,6 +275,10 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
             if (act != null && ClientData.ticks - act.start() + partialTick < act.length()) {
                 hulkPose(model, act, ClientData.ticks - act.start() + partialTick);
             }
+        } else if (Power.isGroot(player)) {
+            if (act != null && ClientData.ticks - act.start() + partialTick < act.length()) {
+                grootPose(model, act, ClientData.ticks - act.start() + partialTick);
+            }
         } else if (Power.isStrange(player)) {
             if (act != null) strangePose(model, act, ClientData.ticks - act.start() + partialTick);
         } else if (act != null) {
@@ -297,6 +305,25 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
         } else if (ClientData.holdsLead(player)) {
             ModelPart main = Hands.mainRight(player) ? model.rightArm : model.leftArm;
             set(main, -0.9f, 0, 0);
+        }
+    }
+
+    private static void grootPose(PlayerModel<AbstractClientPlayer> model, ClientData.Act act, float t) {
+        float k = IronClient.window(t, 0, 4, act.length() - 4, act.length());
+        if (act.type() == Groot.ANIM_VINE) { // the arm thrown straight out
+            arm(model.rightArm, k, -Mth.HALF_PI + model.head.xRot, model.head.yRot, 0);
+        } else if (act.type() == Groot.ANIM_BARK) { // arms spread wide, then around
+            float round = Mth.clamp((t - 8) / 10, 0, 1);
+            arm(model.rightArm, k, -1.4f * round - 0.2f, 0, 1.6f - 1.9f * round);
+            arm(model.leftArm, k, -1.4f * round - 0.2f, 0, -1.6f + 1.9f * round);
+        } else if (act.type() == Groot.ANIM_FLIES) { // hands lifted, looking up
+            arm(model.rightArm, k, -1.1f, -0.4f, 0.5f);
+            arm(model.leftArm, k, -1.1f, 0.4f, -0.5f);
+            model.head.xRot = Mth.lerp(k, model.head.xRot, -0.35f);
+        } else if (act.type() == Groot.ANIM_ROOT) { // stooping to drive his fingers into the ground
+            arm(model.rightArm, k, -0.9f, 0, 0.15f);
+            arm(model.leftArm, k, -0.9f, 0, -0.15f);
+            model.body.xRot = 0.55f * k;
         }
     }
 
@@ -335,8 +362,8 @@ public class SuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<Abs
     }
 
     /** In the inventory and the H menu the player is drawn many times larger; there he shrinks to fit. */
-    private static float fit(PoseStack pose) {
-        return pose.last().pose().getScale(new org.joml.Vector3f()).x() > 4 ? 0.55f : 1;
+    private static float fit(PoseStack pose, float small) {
+        return pose.last().pose().getScale(new org.joml.Vector3f()).x() > 4 ? small : 1;
     }
 
     /** Arms for his spells; they ease in and out. */

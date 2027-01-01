@@ -195,6 +195,10 @@ public final class Hulk {
 
     private static boolean leap(ServerPlayer p, Rage r) {
         if (p.isPassenger() || r.held != null) return false;
+        if (r.leaping || !p.onGround() && !p.isInWater()) { // one jump at a time: no flying
+            p.displayClientMessage(Component.literal("Land first"), true);
+            return false;
+        }
         Vec3 look = p.getLookAngle();
         p.setDeltaMovement(look.x * 1.9, Math.max(0.75, look.y * 1.6 + 0.55), look.z * 1.9);
         p.hurtMarked = true;
@@ -273,7 +277,7 @@ public final class Hulk {
         Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
         if (anim == ANIM_SMASH) {
             Vec3 at = p.position().add(look.scale(1.5));
-            strike(p, at, 6, 14, 1.0, 0.75, null);
+            strike(p, at, 6, 20, 1.0, 0.75, null);
             debris(p.serverLevel(), at, 2);
             debris(p.serverLevel(), at, 4.5);
             p.serverLevel().sendParticles(ParticleTypes.EXPLOSION, at.x, at.y + 0.3, at.z, 8, 1.5, 0.2, 1.5, 0);
@@ -328,7 +332,7 @@ public final class Hulk {
                 if (r.anger <= 0) revert(p, r);
                 else act(p, r);
             }
-            int shown = (int) Math.ceil(r.anger);
+            int shown = (int) Math.ceil(r.anger * 10); // tenths, so the bar glides
             if (shown != r.sent || p.tickCount % 40 == 0) {
                 r.sent = shown;
                 Network.to(p, new Network.Anger(shown));

@@ -25,7 +25,7 @@ public class AbilityScreen extends Screen {
     }
 
     private Ability[] slots() {
-        return hero() == Hero.HULK ? hero().abilities // shown locked until he turns
+        return hero() == Hero.HULK || hero() == Hero.GROOT ? hero().abilities // shown locked until he turns
                 : hero().loadout(minecraft.player != null && Power.suited(minecraft.player));
     }
 
@@ -79,12 +79,12 @@ public class AbilityScreen extends Screen {
         boolean suitOff = (flags & Power.SUIT_OFF) != 0;
         mask.active = powered && !suitOff;
         boolean iron = hero() == Hero.IRONMAN, strange = hero() == Hero.DOCTOR_STRANGE;
-        boolean hulk = hero() == Hero.HULK, locked = hulk && suitOff;
-        mask.visible = !strange && !hulk;
+        boolean hulk = hero() == Hero.HULK, groot = hero() == Hero.GROOT, locked = (hulk || groot) && suitOff;
+        mask.visible = !strange && !hulk && !groot;
         suit.visible = !hulk;
         mask.setMessage(Component.literal(iron ? (flags & Power.MASK_OFF) != 0 ? "Close face" : "Open face"
                 : (flags & Power.MASK_OFF) != 0 ? "Mask on" : "Mask off"));
-        suit.setMessage(Component.literal(suitOff ? "Suit on" : "Suit off"));
+        suit.setMessage(Component.literal(groot ? suitOff ? "Be Groot" : "Be yourself" : suitOff ? "Suit on" : "Suit off"));
 
         int left = width / 2 - 176, top = height / 2 - 110, bottom = height / 2 + 106;
         float open = ease(time / 0.3f);
@@ -139,7 +139,7 @@ public class AbilityScreen extends Screen {
         }
         String info = slots[selected].description;
         label(g, info, width / 2 + 53 - font.width(info) / 2, height / 2 + 55, 0x303030);
-        String tip = hulk ? "Get hurt to fill your anger" : strange ? "Portal: hit 4 keys as the ring closes"
+        String tip = groot ? "Slowly regrows health" : hulk ? "Get hurt to fill your anger" : strange ? "Portal: hit 4 keys as the ring closes"
                 : iron ? "Flight: Space up, Shift down" : "Swing: scroll to change web length";
         label(g, tip, width / 2 + 53 - font.width(tip) / 2, height / 2 + 68, 0x606060);
         super.render(g, mouseX, mouseY, partialTick);

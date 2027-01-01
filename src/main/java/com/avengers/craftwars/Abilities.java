@@ -63,6 +63,7 @@ public final class Abilities {
             case CALL, FLIGHT, BLASTER, UNIBEAM, LASERS -> IronMan.use(player, ability);
             case TIME, SHIELD, BANDS, PORTAL -> Strange.use(player, ability);
             case SMASH, CLAP, LEAP, THROW -> Hulk.use(player, ability);
+            case VINE, BARKDOME, FIREFLIES, ROOTS -> Groot.use(player, ability);
             default -> false;
         };
         if (used) {

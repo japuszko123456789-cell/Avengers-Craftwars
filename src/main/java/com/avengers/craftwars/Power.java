@@ -33,6 +33,7 @@ public final class Power {
     public static boolean isIron(Player player) { return has(player) && hero(player) == Hero.IRONMAN; }
     public static boolean isStrange(Player player) { return has(player) && hero(player) == Hero.DOCTOR_STRANGE; }
     public static boolean isHulk(Player player) { return has(player) && hero(player) == Hero.HULK; }
+    public static boolean isGroot(Player player) { return has(player) && hero(player) == Hero.GROOT; }
     public static boolean flying(Player player) { return isIron(player) && (flags(player) & FLYING) != 0; }
     public static boolean suited(Player player) { return has(player) && (flags(player) & SUIT_OFF) == 0; }
     public static boolean masked(Player player) { return suited(player) && (flags(player) & MASK_OFF) == 0; }
